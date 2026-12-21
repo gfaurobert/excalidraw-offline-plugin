@@ -1,0 +1,26 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "excalidraw-offline-bin",
+  "elements": [
+    {
+      "id": "img1",
+      "type": "image",
+      "fileId": "fileaaa",
+      "x": 0,
+      "y": 0,
+      "width": 1,
+      "height": 1,
+      "isDeleted": false
+    }
+  ],
+  "appState": {},
+  "files": {
+    "fileaaa": {
+      "id": "fileaaa",
+      "mimeType": "image/png",
+      "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "created": 1
+    }
+  }
+}

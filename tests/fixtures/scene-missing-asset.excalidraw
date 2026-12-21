@@ -1,0 +1,26 @@
+{
+  "type": "excalidraw",
+  "version": 2,
+  "source": "gregoire.excalidraw",
+  "elements": [
+    {
+      "id": "img1",
+      "type": "image",
+      "fileId": "filebbb",
+      "x": 0,
+      "y": 0,
+      "width": 1,
+      "height": 1,
+      "isDeleted": false
+    }
+  ],
+  "appState": {},
+  "files": {
+    "filebbb": {
+      "id": "filebbb",
+      "mimeType": "image/png",
+      "path": "assets/filebbb.png",
+      "created": 1
+    }
+  }
+}
