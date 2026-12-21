@@ -1,0 +1,284 @@
+#include "bridge.h"
+#include "recent_store.h"
+#include "scene_io.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QMessageBox>
+#include <QTextStream>
+
+ExoffBridge::ExoffBridge(SchemeHandler *scheme, FileWatch *watch, ThemeApply *theme, ControlSocket *socket, QObject *parent)
+    : QObject(parent), scheme_(scheme), watch_(watch), theme_(theme), socket_(socket) {
+  connect(theme_, &ThemeApply::themeJsonChanged, this, [this]() { emit themeChanged(theme_->themeJson()); });
+  connect(watch_, &FileWatch::fileChanged, this, [this](const QString &path, const QString &sha256) {
+    QJsonObject payload;
+    payload.insert("path", path);
+    payload.insert("sha256", sha256);
+    emit fileChanged(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+  });
+  connect(watch_, &FileWatch::assetChanged, this, [this](const QString &path) {
+    QJsonObject payload;
+    payload.insert("path", path);
+    emit assetChanged(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+  });
+  connect(socket_, &ControlSocket::commandReceived, this, &ExoffBridge::handleControlCommand);
+}
+
+QString ExoffBridge::jsonOk(const QJsonObject &object) const {
+  QJsonObject out = object;
+  out.insert("ok", true);
+  return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+
+QString ExoffBridge::jsonError(const QString &error) const {
+  QJsonObject out;
+  out.insert("ok", false);
+  out.insert("error", error);
+  return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+}
+
+void ExoffBridge::setLaunch(const QString &filePath, bool startNew) {
+  launchFile_ = filePath;
+  launchNew_ = startNew;
+}
+
+QString ExoffBridge::currentKind() const {
+  if (!currentPath_.isEmpty()) return "file";
+  if (launchNew_) return "untitled";
+  return "start";
+}
+
+void ExoffBridge::applyDocumentPath(const QString &path) {
+  currentPath_ = path;
+  if (path.isEmpty()) {
+    watch_->clear();
+    scheme_->setAssetRoot(QString());
+  } else {
+    watch_->watchDocument(path);
+    scheme_->setAssetRoot(QFileInfo(path).absolutePath() + "/assets");
+  }
+  QJsonObject event;
+  event.insert("event", "pathChanged");
+  event.insert("kind", currentKind());
+  if (path.isEmpty()) event.insert("path", QJsonValue::Null);
+  else event.insert("path", path);
+  socket_->sendEvent(event);
+}
+
+QString ExoffBridge::readScene(const QString &path) {
+  const auto result = exoff::readScene(path);
+  if (!result.ok) return jsonError(result.error);
+  applyDocumentPath(QFileInfo(path).canonicalFilePath().isEmpty() ? QFileInfo(path).absoluteFilePath() : QFileInfo(path).canonicalFilePath());
+  watch_->setLastWrittenSha256(result.sha256);
+  exoff::touchRecent(exoff::defaultConfigDir(), currentPath_);
+  return QString::fromUtf8(result.payloadJson);
+}
+
+QString ExoffBridge::writeScene(const QString &path, const QString &sceneJson) {
+  const auto result = exoff::writeScene(path, sceneJson.toUtf8());
+  if (!result.ok) return jsonError(result.error);
+  applyDocumentPath(QFileInfo(path).canonicalFilePath().isEmpty() ? QFileInfo(path).absoluteFilePath() : QFileInfo(path).canonicalFilePath());
+  watch_->setLastWrittenSha256(result.sha256);
+  exoff::touchRecent(exoff::defaultConfigDir(), currentPath_);
+  QJsonObject out;
+  out.insert("sha256", result.sha256);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::autosaveScene(const QString &path, const QString &sceneJson) {
+  const auto result = exoff::autosaveScene(path, sceneJson.toUtf8(), watch_->lastWrittenSha256());
+  if (result.conflict) {
+    QJsonObject payload;
+    payload.insert("path", path);
+    payload.insert("sha256", result.sha256);
+    emit fileChanged(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+    QJsonObject out;
+    out.insert("ok", false);
+    out.insert("conflict", true);
+    out.insert("error", result.error);
+    out.insert("sha256", result.sha256);
+    return QString::fromUtf8(QJsonDocument(out).toJson(QJsonDocument::Compact));
+  }
+  if (!result.ok) return jsonError(result.error);
+  watch_->setLastWrittenSha256(result.sha256);
+  QJsonObject out;
+  out.insert("sha256", result.sha256);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::pickOpen() {
+  const QString path = QFileDialog::getOpenFileName(nullptr, "Open drawing", QDir::homePath(), "Excalidraw (*.excalidraw)");
+  if (path.isEmpty()) {
+    QJsonObject out;
+    out.insert("cancelled", true);
+    return jsonOk(out);
+  }
+  QJsonObject out;
+  out.insert("path", path);
+  out.insert("cancelled", false);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::pickSave(const QString &suggestedPath) {
+  const QString path = QFileDialog::getSaveFileName(nullptr, "Save drawing", suggestedPath, "Excalidraw (*.excalidraw)");
+  if (path.isEmpty()) {
+    QJsonObject out;
+    out.insert("cancelled", true);
+    return jsonOk(out);
+  }
+  QJsonObject out;
+  out.insert("path", path);
+  out.insert("cancelled", false);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::pickExport(const QString &suggestedPath, const QString &format) {
+  const QString filter = format == "svg" ? "SVG (*.svg)" : "PNG (*.png)";
+  const QString path = QFileDialog::getSaveFileName(nullptr, "Export", suggestedPath, filter);
+  if (path.isEmpty()) {
+    QJsonObject out;
+    out.insert("cancelled", true);
+    return jsonOk(out);
+  }
+  QJsonObject out;
+  out.insert("path", path);
+  out.insert("cancelled", false);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::writeExport(const QString &path, const QString &base64, const QString &) {
+  QString error;
+  if (!exoff::atomicWrite(path, QByteArray::fromBase64(base64.toLatin1()), &error)) return jsonError(error);
+  return jsonOk({});
+}
+
+QString ExoffBridge::confirmUnsaved(const QString &filename) {
+  QMessageBox box;
+  box.setWindowTitle("Unsaved drawing");
+  box.setText(QString("Save changes to %1?").arg(filename.isEmpty() ? "Untitled" : filename));
+  box.setStandardButtons(QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel);
+  box.setDefaultButton(QMessageBox::Save);
+  const auto choice = box.exec();
+  QJsonObject out;
+  if (choice == QMessageBox::Save) out.insert("choice", "save");
+  else if (choice == QMessageBox::Discard) out.insert("choice", "discard");
+  else out.insert("choice", "cancel");
+  return jsonOk(out);
+}
+
+QString ExoffBridge::listRecent() {
+  const auto recent = exoff::loadRecent(exoff::defaultConfigDir());
+  QJsonArray paths;
+  for (const QString &path : recent.paths) paths.append(path);
+  QJsonObject out;
+  out.insert("paths", paths);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::touchRecent(const QString &path) {
+  exoff::touchRecent(exoff::defaultConfigDir(), path);
+  return jsonOk({});
+}
+
+QString ExoffBridge::removeRecent(const QString &path) {
+  exoff::removeRecent(exoff::defaultConfigDir(), path);
+  return jsonOk({});
+}
+
+QString ExoffBridge::readLibrary() {
+  QJsonObject out;
+  out.insert("libraryJson", QString::fromUtf8(exoff::readLibrary(exoff::defaultConfigDir())));
+  return jsonOk(out);
+}
+
+QString ExoffBridge::writeLibrary(const QString &libraryJson) {
+  QString error;
+  if (!exoff::writeLibrary(exoff::defaultConfigDir(), libraryJson.toUtf8(), &error)) return jsonError(error);
+  return jsonOk({});
+}
+
+QString ExoffBridge::setWindowTitle(const QString &title) {
+  emit titleChanged(title);
+  return jsonOk({});
+}
+
+QString ExoffBridge::log(const QString &level, const QString &message) {
+  QTextStream err(stderr);
+  err << level << ": " << message << '\n';
+  return jsonOk({});
+}
+
+QString ExoffBridge::closeWindow() {
+  emit closeRequested();
+  return jsonOk({});
+}
+
+QString ExoffBridge::ready() {
+  frontendReady_ = true;
+  emitReady();
+  emit themeChanged(theme_->themeJson());
+  return jsonOk({});
+}
+
+QString ExoffBridge::diskSha256(const QString &path) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) return jsonError(file.errorString());
+  QJsonObject out;
+  out.insert("sha256", exoff::sha256Hex(file.readAll()));
+  return jsonOk(out);
+}
+
+QString ExoffBridge::setDocumentPath(const QString &path) {
+  if (path.isEmpty()) {
+    launchNew_ = false;
+    applyDocumentPath(QString());
+    return jsonOk({});
+  }
+  const QString canonical = QFileInfo(path).canonicalFilePath();
+  applyDocumentPath(canonical.isEmpty() ? QFileInfo(path).absoluteFilePath() : canonical);
+  return jsonOk({});
+}
+
+QString ExoffBridge::beginUntitled() {
+  launchNew_ = true;
+  applyDocumentPath(QString());
+  return jsonOk({});
+}
+
+void ExoffBridge::handleControlCommand(const QJsonObject &command) {
+  const QString cmd = command.value("cmd").toString();
+  if (cmd == "focus") {
+    emit focusRequested();
+    return;
+  }
+  if (cmd == "theme") {
+    reloadTheme();
+    return;
+  }
+  if (cmd == "close") {
+    emit closeRequested();
+    return;
+  }
+  emit controlCommand(QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact)));
+}
+
+void ExoffBridge::emitReady() {
+  QJsonObject event;
+  event.insert("event", "ready");
+  event.insert("pid", QCoreApplication::applicationPid());
+  event.insert("kind", currentKind());
+  if (currentPath_.isEmpty()) event.insert("path", QJsonValue::Null);
+  else event.insert("path", currentPath_);
+  socket_->sendEvent(event);
+}
+
+void ExoffBridge::reloadTheme() {
+  theme_->loadFile(theme_->path());
+}

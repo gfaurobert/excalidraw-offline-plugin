@@ -6,7 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network Widgets Test)
+find_package(Qt6 REQUIRED COMPONENTS WebEngineQuick WebChannel WebEngineCore)
 
 set(EXOFF_CORE_SOURCES
   src/scene_io.cpp
@@ -31,3 +32,30 @@ exoff_add_test(test_scene_io)
 exoff_add_test(test_own_write)
 exoff_add_test(test_recent_migration)
 exoff_add_test(test_path_confine)
+
+qt_add_executable(omarchy-excalidraw
+  src/main.cpp
+  src/scheme_handler.cpp
+  src/bridge.cpp
+  src/file_watch.cpp
+  src/theme_apply.cpp
+  src/control_socket.cpp
+)
+target_include_directories(omarchy-excalidraw PRIVATE src)
+target_link_libraries(omarchy-excalidraw PRIVATE
+  exoff_core
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Qml
+  Qt6::Quick
+  Qt6::QuickControls2
+  Qt6::Network
+  Qt6::Widgets
+  Qt6::WebEngineQuick
+  Qt6::WebChannel
+  Qt6::WebEngineCore
+)
+target_compile_definitions(omarchy-excalidraw PRIVATE
+  EXOFF_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
+  EXOFF_FRONTEND_DIST="${CMAKE_SOURCE_DIR}/../frontend/dist"
+)
