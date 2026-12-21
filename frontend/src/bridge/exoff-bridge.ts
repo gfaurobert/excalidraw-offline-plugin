@@ -29,6 +29,9 @@ interface ExoffBridgeObject {
   diskSha256: QtSlot;
   setDocumentPath: QtSlot;
   beginUntitled: QtSlot;
+  appInfo: QtSlot;
+  pickFolder: QtSlot;
+  installSkill: QtSlot;
   themeChanged: { connect: (cb: (themeJson: string) => void) => void };
   fileChanged: { connect: (cb: (payloadJson: string) => void) => void };
   assetChanged: { connect: (cb: (payloadJson: string) => void) => void };
@@ -143,3 +146,17 @@ export const closeWindow = () => callSlot("closeWindow", []);
 export const ready = () => callSlot("ready", []);
 export const setDocumentPath = (path: string) => callSlot("setDocumentPath", [path]);
 export const beginUntitled = () => callSlot("beginUntitled", []);
+
+export interface AppInfoResult extends BridgeResult {
+  pluginVersion: string;
+  excalidrawVersion: string;
+  qtVersion: string;
+  runtime: string;
+  homeDir: string;
+  configDir: string;
+  skillsDir: string;
+  skillsAvailable: boolean;
+}
+export const appInfo = () => callSlot<AppInfoResult>("appInfo", []);
+export const pickFolder = () => callSlot<{ ok: true; cancelled: boolean; path: string }>("pickFolder", []);
+export const installSkill = (targets: string[]) => callSlot<{ ok: true; installed: string[] }>("installSkill", [JSON.stringify(targets)]);

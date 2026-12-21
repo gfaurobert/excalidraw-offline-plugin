@@ -40,4 +40,5 @@ const rowStyle: CSSProperties = {
   cursor: "pointer",
   padding: "0.45rem 0",
   fontSize: "1rem",
+  fontFamily: "inherit",
 };

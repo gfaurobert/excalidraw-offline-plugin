@@ -6,6 +6,8 @@ import { StartScreen } from "./StartScreen";
 import { Header } from "./Header";
 import { ConflictPrompt } from "./ConflictPrompt";
 import { CommandPalette, type CommandAction } from "./CommandPalette";
+import { SkillsModal } from "./SkillsModal";
+import { InfoModal } from "./InfoModal";
 import { AUTOSAVE_MS, shouldAutosave } from "./lib/autosave";
 import { planReload } from "./lib/reload-guard";
 import { dirtySceneKey, sanitizeLoadedAppState, serializeScene } from "./lib/scene-serialize";
@@ -77,6 +79,8 @@ export default function App() {
   const [theme, setTheme] = useState<ResolvedTheme>(fallbackTheme);
   const [preview, setPreview] = useState<"dark" | "light" | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const [docKey, setDocKey] = useState(0);
   const savedSceneKeyRef = useRef("");
   const [initialData, setInitialData] = useState<{ elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles; libraryItems?: LibraryItems; scrollToContent?: boolean }>({
@@ -363,7 +367,11 @@ export default function App() {
         { id: "start", label: "Back to Start Screen", shortcut: "Ctrl+W", keywords: ["home", "recent"], run: runBackToStart },
       );
     }
-    base.push({ id: "quit", label: "Close Window", shortcut: "Ctrl+Q", keywords: ["exit", "quit"], run: runCloseWindow });
+    base.push(
+      { id: "skills", label: "Skills — Install excalidraw-sketching", shortcut: "", keywords: ["agent", "claude", "codex", "cursor", "skill", "install"], run: () => setSkillsOpen(true) },
+      { id: "info", label: "Info — About & Runtime", shortcut: "", keywords: ["about", "version", "assets", "runtime", "help"], run: () => setInfoOpen(true) },
+      { id: "quit", label: "Close Window", shortcut: "Ctrl+Q", keywords: ["exit", "quit"], run: runCloseWindow },
+    );
     return base;
   }, [activeTheme, mode, requestReload, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
 
@@ -409,6 +417,8 @@ export default function App() {
     return (
       <>
         <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
+      <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
+      <InfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
         <StartScreen
         recent={recent}
         status={status}
@@ -437,6 +447,8 @@ export default function App() {
         onOpenPalette={() => setPaletteOpen(true)}
       />
       <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
+      <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
+      <InfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
       {conflictOpen ? (
         <ConflictPrompt
           onReloadDiscard={() => void reloadFromDisk(true)}

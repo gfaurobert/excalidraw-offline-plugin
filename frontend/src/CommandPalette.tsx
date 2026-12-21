@@ -97,7 +97,7 @@ export function CommandPalette(props: CommandPaletteProps) {
                 }}
               >
                 <span>{cmd.label}</span>
-                <kbd className="exoff-kbd">{cmd.shortcut}</kbd>
+                {cmd.shortcut ? <kbd className="exoff-kbd">{cmd.shortcut}</kbd> : null}
               </li>
             ))
           )}

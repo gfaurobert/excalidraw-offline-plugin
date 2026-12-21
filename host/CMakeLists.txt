@@ -59,4 +59,5 @@ target_compile_definitions(omarchy-excalidraw PRIVATE
   EXOFF_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
   EXOFF_FRONTEND_DIST="${CMAKE_SOURCE_DIR}/../frontend/dist"
   EXOFF_ASSETS_DIR="${CMAKE_SOURCE_DIR}/../assets"
+  EXOFF_SKILLS_DIR="${CMAKE_SOURCE_DIR}/../skills"
 )

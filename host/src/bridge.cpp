@@ -4,6 +4,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
+#include <QJsonArray>
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -250,6 +253,92 @@ QString ExoffBridge::beginUntitled() {
   launchNew_ = true;
   applyDocumentPath(QString());
   return jsonOk({});
+}
+
+
+static QString resolveSkillsDir() {
+  const QString rel = QFileInfo(QCoreApplication::applicationDirPath() + "/../../skills/excalidraw-sketching").absoluteFilePath();
+  if (QDir(rel).exists()) return rel;
+  return QFileInfo(QString(EXOFF_SKILLS_DIR) + "/excalidraw-sketching").absoluteFilePath();
+}
+
+static bool copyDirRecursive(const QString &srcDir, const QString &dstDir, QString *error) {
+  QDir src(srcDir);
+  if (!src.exists()) {
+    if (error) *error = "bundled skill folder not found: " + srcDir;
+    return false;
+  }
+  if (!QDir().mkpath(dstDir)) {
+    if (error) *error = "cannot create directory: " + dstDir;
+    return false;
+  }
+  QDirIterator it(srcDir, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+  while (it.hasNext()) {
+    it.next();
+    const QString relPath = src.relativeFilePath(it.filePath());
+    const QString targetPath = QDir(dstDir).filePath(relPath);
+    if (it.fileInfo().isDir()) {
+      if (!QDir().mkpath(targetPath)) {
+        if (error) *error = "cannot create directory: " + targetPath;
+        return false;
+      }
+    } else {
+      QDir().mkpath(QFileInfo(targetPath).absolutePath());
+      if (QFile::exists(targetPath) && !QFile::remove(targetPath)) {
+        if (error) *error = "cannot overwrite: " + targetPath;
+        return false;
+      }
+      if (!QFile::copy(it.filePath(), targetPath)) {
+        if (error) *error = "cannot copy to: " + targetPath;
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+QString ExoffBridge::appInfo() {
+  const QString skillsDir = resolveSkillsDir();
+  QJsonObject out;
+  out.insert("pluginVersion", "0.1.0");
+  out.insert("excalidrawVersion", "0.18.0-6917251");
+  out.insert("qtVersion", QString::fromLatin1(qVersion()));
+  out.insert("runtime", "Qt6 WebEngine + Omarchy QuickShell plugin");
+  out.insert("homeDir", QDir::homePath());
+  out.insert("configDir", exoff::defaultConfigDir());
+  out.insert("skillsDir", skillsDir);
+  out.insert("skillsAvailable", QDir(skillsDir).exists());
+  return jsonOk(out);
+}
+
+QString ExoffBridge::pickFolder() {
+  const QString dir = QFileDialog::getExistingDirectory(nullptr, "Choose Folder", QDir::homePath());
+  QJsonObject out;
+  out.insert("cancelled", dir.isEmpty());
+  out.insert("path", dir);
+  return jsonOk(out);
+}
+
+QString ExoffBridge::installSkill(const QString &targetsJson) {
+  QJsonParseError parseErr;
+  const QJsonDocument doc = QJsonDocument::fromJson(targetsJson.toUtf8(), &parseErr);
+  if (parseErr.error != QJsonParseError::NoError || !doc.isArray()) {
+    return jsonError("invalid targets list");
+  }
+  const QString srcDir = resolveSkillsDir();
+  QJsonArray installed;
+  for (const QJsonValue &val : doc.array()) {
+    const QString dest = val.toString().trimmed();
+    if (dest.isEmpty()) continue;
+    QString err;
+    if (!copyDirRecursive(srcDir, dest, &err)) {
+      return jsonError(err);
+    }
+    installed.append(dest);
+  }
+  QJsonObject out;
+  out.insert("installed", installed);
+  return jsonOk(out);
 }
 
 void ExoffBridge::handleControlCommand(const QJsonObject &command) {

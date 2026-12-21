@@ -134,3 +134,125 @@ html, body, #root {
   border-radius: 4px;
   padding: 2px 6px;
 }
+
+.exoff-modal {
+  width: min(520px, 92vw);
+  background: var(--excalidraw-surface, #13141c);
+  color: var(--excalidraw-text, #a9b1d6);
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  font-family: var(--excalidraw-font, monospace);
+  overflow: hidden;
+}
+
+.exoff-modal button,
+.exoff-modal input {
+  font-family: inherit;
+}
+
+.exoff-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--excalidraw-selection, #292e42);
+  font-size: 13px;
+}
+
+.exoff-modal-close {
+  background: transparent;
+  color: var(--excalidraw-muted, #414868);
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.exoff-modal-body {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.exoff-info-grid {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 6px 12px;
+  align-items: baseline;
+}
+
+.exoff-info-label {
+  color: var(--excalidraw-muted, #414868);
+}
+
+.exoff-mono-wrap {
+  word-break: break-all;
+}
+
+.exoff-info-tip {
+  border-top: 1px solid var(--excalidraw-selection, #292e42);
+  padding-top: 10px;
+  line-height: 1.5;
+}
+
+.exoff-info-tip p {
+  margin: 6px 0 0;
+  color: var(--excalidraw-muted, #414868);
+}
+
+.exoff-scope-row {
+  display: flex;
+  gap: 8px;
+}
+
+.exoff-pill,
+.exoff-btn {
+  background: transparent;
+  color: var(--excalidraw-text, #a9b1d6);
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.exoff-pill.active,
+.exoff-btn.primary {
+  background: var(--excalidraw-selection, #292e42);
+  border-color: var(--color-primary, #7aa2f7);
+}
+
+.exoff-folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 6px;
+}
+
+.exoff-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exoff-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.exoff-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid var(--excalidraw-selection, #292e42);
+}
