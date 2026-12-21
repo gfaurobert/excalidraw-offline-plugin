@@ -58,4 +58,5 @@ target_link_libraries(omarchy-excalidraw PRIVATE
 target_compile_definitions(omarchy-excalidraw PRIVATE
   EXOFF_QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml"
   EXOFF_FRONTEND_DIST="${CMAKE_SOURCE_DIR}/../frontend/dist"
+  EXOFF_ASSETS_DIR="${CMAKE_SOURCE_DIR}/../assets"
 )

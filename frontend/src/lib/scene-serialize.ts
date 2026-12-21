@@ -12,9 +12,56 @@ export interface SceneInput {
   files: Record<string, SceneFile | undefined>;
 }
 
+const EPHEMERAL_APP_STATE_KEYS = [
+  "collaborators",
+  "searchMatches",
+  "isLoading",
+  "errorMessage",
+  "contextMenu",
+  "openDialog",
+  "openMenu",
+  "openPopup",
+  "toast",
+  "fileHandle",
+  "cursorButton",
+  "multiElement",
+  "newElement",
+  "editingTextElement",
+  "resizingElement",
+  "selectionElement",
+  "selectedLinearElement",
+  "editingFrame",
+  "frameToHighlight",
+  "elementsToHighlight",
+  "suggestedBinding",
+  "snapLines",
+  "activeEmbeddable",
+  "croppingElementId",
+  "isCropping",
+  "isResizing",
+  "isRotating",
+  "selectedElementsAreBeingDragged",
+  "scrolledOutside",
+  "width",
+  "height",
+  "offsetLeft",
+  "offsetTop",
+  "showWelcomeScreen",
+] as const;
+
+export function sanitizeLoadedAppState(raw: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  if (!raw || typeof raw !== "object") return {};
+  const cleaned: Record<string, unknown> = { ...raw };
+  for (const key of EPHEMERAL_APP_STATE_KEYS) {
+    delete cleaned[key];
+  }
+  return cleaned;
+}
+
 export function serializeScene(scene: SceneInput): string {
   const appState = { ...scene.appState };
   delete appState.collaborators;
+  delete appState.searchMatches;
   const files: Record<string, SceneFile> = {};
   for (const [id, file] of Object.entries(scene.files)) {
     if (!file) continue;
@@ -36,6 +83,7 @@ export function serializeScene(scene: SceneInput): string {
 export function dirtySceneKey(scene: SceneInput): string {
   const appState = { ...scene.appState };
   delete appState.collaborators;
+  delete appState.searchMatches;
   delete appState.theme;
   delete appState.scrollX;
   delete appState.scrollY;

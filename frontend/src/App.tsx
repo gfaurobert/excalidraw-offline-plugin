@@ -8,7 +8,7 @@ import { ConflictPrompt } from "./ConflictPrompt";
 import { CommandPalette, type CommandAction } from "./CommandPalette";
 import { AUTOSAVE_MS, shouldAutosave } from "./lib/autosave";
 import { planReload } from "./lib/reload-guard";
-import { dirtySceneKey, serializeScene } from "./lib/scene-serialize";
+import { dirtySceneKey, sanitizeLoadedAppState, serializeScene } from "./lib/scene-serialize";
 import { applyThemeToDocument, resolveExcalidrawTheme, type ResolvedTheme } from "./lib/theme";
 import { blobToBase64, installExportDownloadHook } from "./offline-export-download-hook";
 import {
@@ -127,11 +127,12 @@ export default function App() {
   }, []);
 
   const mountScene = (doc: { path: string; elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles }, scrollToContent: boolean) => {
+    const cleanAppState = sanitizeLoadedAppState(doc.appState as Record<string, unknown>) as Partial<AppState>;
     pathRef.current = doc.path;
-    sceneRef.current = { elements: doc.elements, appState: doc.appState, files: doc.files };
+    sceneRef.current = { elements: doc.elements, appState: cleanAppState as Record<string, unknown>, files: doc.files };
     savedSceneKeyRef.current = dirtySceneKey(sceneRef.current);
     markDirty(false);
-    setInitialData((current) => ({ elements: doc.elements, appState: doc.appState, files: doc.files, libraryItems: current.libraryItems }));
+    setInitialData((current) => ({ elements: doc.elements, appState: cleanAppState, files: doc.files, libraryItems: current.libraryItems, scrollToContent }));
     setDocKey((key) => key + 1);
     setMode("canvas");
     setPathLabel(basename(doc.path));

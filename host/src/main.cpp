@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -33,6 +34,9 @@ int main(int argc, char *argv[]) {
   QGuiApplication app(argc, argv);
   QCoreApplication::setApplicationName("omarchy-excalidraw");
   QGuiApplication::setDesktopFileName("omarchy-excalidraw");
+  const QString relIcon = QFileInfo(QCoreApplication::applicationDirPath() + "/../../assets/icon.png").absoluteFilePath();
+  const QString iconPath = QFileInfo::exists(relIcon) ? relIcon : QString(EXOFF_ASSETS_DIR) + "/icon.png";
+  if (QFileInfo::exists(iconPath)) app.setWindowIcon(QIcon(iconPath));
 
   QCommandLineParser parser;
   parser.addHelpOption();

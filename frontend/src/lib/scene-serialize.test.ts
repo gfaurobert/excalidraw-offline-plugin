@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dirtySceneKey, serializeScene } from "./scene-serialize";
+import { dirtySceneKey, sanitizeLoadedAppState, serializeScene } from "./scene-serialize";
 
 describe("serializeScene", () => {
   it("builds a dirty key that ignores theme, collaborators, and viewport", () => {
@@ -28,4 +28,19 @@ describe("serializeScene", () => {
     expect(parsed.appState.collaborators).toBeUndefined();
     expect(parsed.files.img.dataURL).toContain("data:image/png");
   });
+});
+
+it("sanitizeLoadedAppState strips searchMatches array and ephemeral UI keys", () => {
+  const cleaned = sanitizeLoadedAppState({
+    searchMatches: [],
+    collaborators: {},
+    isLoading: true,
+    viewBackgroundColor: "#ffffff",
+    zoom: { value: 1 },
+  });
+  expect(cleaned.searchMatches).toBeUndefined();
+  expect(cleaned.collaborators).toBeUndefined();
+  expect(cleaned.isLoading).toBeUndefined();
+  expect(cleaned.viewBackgroundColor).toBe("#ffffff");
+  expect(cleaned.zoom).toEqual({ value: 1 });
 });

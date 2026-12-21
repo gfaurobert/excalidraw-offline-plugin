@@ -6,10 +6,14 @@
   "author": "Gregor Faurobert",
   "license": "MIT",
   "description": "Local Excalidraw drawings for Omarchy, with live reload for agent-edited .excalidraw files.",
-  "kinds": ["panel", "service"],
+  "kinds": [
+    "panel",
+    "service"
+  ],
   "keepLoaded": true,
   "entryPoints": {
     "panel": "Plugin.qml",
     "service": "Service.qml"
-  }
+  },
+  "icon": "assets/icon.svg"
 }

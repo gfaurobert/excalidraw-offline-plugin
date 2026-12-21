@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && cp -r node_modules/@excalidraw/excalidraw/dist/prod/fonts dist/fonts",
     "test": "vitest run",
     "preview": "vite preview"
   },

@@ -12,7 +12,10 @@ export function StartScreen(props: StartScreenProps) {
   return (
     <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--excalidraw-backdrop)" }}>
       <div style={{ display: "flex", flexDirection: "column", width: 280, gap: 8 }}>
-        <strong style={{ fontSize: "1.35rem", marginBottom: 16 }}>Excalidraw Offline</strong>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+          <img src="./favicon.svg" alt="" width={28} height={28} />
+          <strong style={{ fontSize: "1.35rem" }}>Excalidraw Offline</strong>
+        </div>
         <button type="button" onClick={props.onNew} style={rowStyle}>New <span>Ctrl+N</span></button>
         <button type="button" onClick={props.onOpen} style={rowStyle}>Open <span>Ctrl+O</span></button>
         {props.status ? <div style={{ color: "var(--excalidraw-muted)", fontSize: "0.85rem" }}>{props.status}</div> : null}
