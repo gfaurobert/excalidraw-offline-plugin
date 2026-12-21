@@ -4,9 +4,133 @@ html, body, #root {
   height: 100%;
   background: var(--excalidraw-backdrop, #0e0e14);
   color: var(--excalidraw-text, #a9b1d6);
-  font-family: system-ui, sans-serif;
+  font-family: var(--excalidraw-font, monospace);
 }
 
 .excalidraw {
   --color-primary: var(--color-primary);
+}
+
+.exoff-header {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--excalidraw-header, #13141c);
+  color: var(--excalidraw-text, #a9b1d6);
+  border-bottom: 1px solid var(--excalidraw-selection, #292e42);
+  font-family: var(--excalidraw-font, monospace);
+  font-size: 12px;
+  user-select: none;
+}
+
+.exoff-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.exoff-filename {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exoff-status {
+  color: var(--excalidraw-muted, #414868);
+}
+
+.exoff-kbd-hint {
+  font-size: 11px;
+  font-family: var(--excalidraw-font, monospace);
+  color: var(--excalidraw-muted, #414868);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  cursor: pointer;
+}
+
+.exoff-kbd-hint:hover {
+  color: var(--excalidraw-text, #a9b1d6);
+  border-color: var(--color-primary, #7aa2f7);
+}
+
+.exoff-palette-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+
+.exoff-palette {
+  width: min(460px, 92vw);
+  background: var(--excalidraw-surface, #13141c);
+  color: var(--excalidraw-text, #a9b1d6);
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  font-family: var(--excalidraw-font, monospace);
+  overflow: hidden;
+}
+
+.exoff-palette-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--excalidraw-selection, #292e42);
+  background: transparent;
+  color: var(--excalidraw-text, #a9b1d6);
+  font-family: var(--excalidraw-font, monospace);
+  font-size: 13px;
+  outline: none;
+}
+
+.exoff-palette-input::placeholder {
+  color: var(--excalidraw-muted, #414868);
+}
+
+.exoff-palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.exoff-palette-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.exoff-palette-item.selected {
+  background: var(--excalidraw-selection, #292e42);
+}
+
+.exoff-palette-empty {
+  padding: 12px 10px;
+  font-size: 12px;
+  color: var(--excalidraw-muted, #414868);
+}
+
+.exoff-kbd {
+  font-size: 11px;
+  font-family: var(--excalidraw-font, monospace);
+  color: var(--excalidraw-muted, #414868);
+  background: var(--excalidraw-backdrop, #0e0e14);
+  border: 1px solid var(--excalidraw-selection, #292e42);
+  border-radius: 4px;
+  padding: 2px 6px;
 }

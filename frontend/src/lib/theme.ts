@@ -8,9 +8,11 @@ export interface ResolvedTheme {
   accent: string;
   selection: string;
   muted: string;
+  font_family?: string;
 }
 
 export function cssVarsFromTheme(theme: ResolvedTheme): Record<string, string> {
+  const cleanFont = (theme.font_family ?? "").replace(/"/g, "").trim();
   return {
     "--color-primary": theme.accent,
     "--excalidraw-surface": theme.dark_background,
@@ -20,6 +22,7 @@ export function cssVarsFromTheme(theme: ResolvedTheme): Record<string, string> {
     "--excalidraw-selection": theme.selection,
     "--excalidraw-header": theme.dark_background,
     "--excalidraw-backdrop": theme.darker_background,
+    "--excalidraw-font": cleanFont ? `"${cleanFont}", monospace` : "monospace",
   };
 }
 

@@ -24,7 +24,9 @@ describe("theme mapping", () => {
       "--excalidraw-selection": "#292e42",
       "--excalidraw-header": "#13141c",
       "--excalidraw-backdrop": "#0e0e14",
+      "--excalidraw-font": "monospace",
     });
+    expect(cssVarsFromTheme({ ...theme, font_family: "JetBrainsMono Nerd Font" })["--excalidraw-font"]).toBe('"JetBrainsMono Nerd Font", monospace');
   });
 
   it("uses the preview override until a live theme push clears it", () => {

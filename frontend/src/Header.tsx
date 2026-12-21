@@ -2,20 +2,34 @@ export interface HeaderProps {
   filename: string;
   dirty: boolean;
   syncStatus: "Synced" | "Reloading" | "Conflict" | "Parse error";
-  preview: "dark" | "light" | null;
-  onReload: () => void;
-  onTogglePreview: () => void;
+  onOpenPalette: () => void;
 }
 
 export function Header(props: HeaderProps) {
   return (
-    <header style={{ height: 36, display: "flex", alignItems: "center", gap: 12, padding: "0 12px", background: "var(--excalidraw-header)", color: "var(--excalidraw-text)" }}>
-      <span>{props.filename}{props.dirty ? " *" : ""}</span>
-      <span style={{ color: "var(--excalidraw-muted)" }}>{props.syncStatus}</span>
-      <button type="button" onClick={props.onReload}>Reload</button>
-      <button type="button" onClick={props.onTogglePreview}>
-        {props.preview ? `Preview ${props.preview}` : "Preview theme"}
-      </button>
+    <header className="exoff-header">
+      <div className="exoff-header-left">
+        <span className="exoff-filename">
+          {props.filename}
+          {props.dirty ? " *" : ""}
+        </span>
+        <span className="exoff-status">{props.syncStatus}</span>
+      </div>
+      <span
+        className="exoff-kbd-hint"
+        role="button"
+        tabIndex={0}
+        title="Command Palette & Shortcuts (Ctrl+K)"
+        onClick={props.onOpenPalette}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            props.onOpenPalette();
+          }
+        }}
+      >
+        Ctrl+K
+      </span>
     </header>
   );
 }

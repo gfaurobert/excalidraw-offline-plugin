@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, LibraryItems } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { StartScreen } from "./StartScreen";
 import { Header } from "./Header";
 import { ConflictPrompt } from "./ConflictPrompt";
+import { CommandPalette, type CommandAction } from "./CommandPalette";
 import { AUTOSAVE_MS, shouldAutosave } from "./lib/autosave";
 import { planReload } from "./lib/reload-guard";
 import { dirtySceneKey, serializeScene } from "./lib/scene-serialize";
@@ -75,9 +76,10 @@ export default function App() {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [theme, setTheme] = useState<ResolvedTheme>(fallbackTheme);
   const [preview, setPreview] = useState<"dark" | "light" | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [docKey, setDocKey] = useState(0);
   const savedSceneKeyRef = useRef("");
-  const [initialData, setInitialData] = useState<{ elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles; libraryItems?: LibraryItems }>({
+  const [initialData, setInitialData] = useState<{ elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles; libraryItems?: LibraryItems; scrollToContent?: boolean }>({
     elements: [],
     appState: { currentItemFontFamily: 1 },
     files: {},
@@ -146,9 +148,6 @@ export default function App() {
       mountScene(doc, initial);
       if (doc.warnings?.length) setStatus(doc.warnings.join("; "));
       await refreshRecent();
-      if (initial) {
-        window.setTimeout(() => apiRef.current?.scrollToContent(), 0);
-      }
     } catch (error) {
       setSyncStatus("Parse error");
       setStatus(String(error));
@@ -288,22 +287,103 @@ export default function App() {
     })();
   }, [openPath, refreshRecent, reloadFromDisk, requestReload]);
 
+  const activeTheme = resolveExcalidrawTheme(theme, preview);
+
+  const toggleTheme = useCallback(() => {
+    setPreview((current) => {
+      const effective = resolveExcalidrawTheme(theme, current);
+      const next = effective === "dark" ? "light" : "dark";
+      return next === theme.mode ? null : next;
+    });
+  }, [theme]);
+
+  const runNew = useCallback(() => {
+    void unsavedGate().then((ok) => {
+      if (!ok) return;
+      pathRef.current = null;
+      markDirty(false);
+      setMode("canvas");
+      setPathLabel("Untitled");
+      void beginUntitled();
+    });
+  }, [unsavedGate]);
+
+  const runOpen = useCallback(() => {
+    void unsavedGate().then(async (ok) => {
+      if (!ok) return;
+      dialogOpenRef.current = true;
+      const picked = await pickOpen();
+      dialogOpenRef.current = false;
+      if (typeof picked.path === "string") await openPath(picked.path, true);
+    });
+  }, [openPath, unsavedGate]);
+
+  const runBackToStart = useCallback(() => {
+    void unsavedGate().then((ok) => {
+      if (!ok) return;
+      pathRef.current = null;
+      markDirty(false);
+      setMode("start");
+      void setDocumentPath("");
+      void refreshRecent();
+    });
+  }, [refreshRecent, unsavedGate]);
+
+  const runCloseWindow = useCallback(() => {
+    void unsavedGate().then((ok) => {
+      if (ok) void closeWindow();
+    });
+  }, [unsavedGate]);
+
+  const commands = useMemo<CommandAction[]>(() => {
+    const base: CommandAction[] = [
+      {
+        id: "toggle-theme",
+        label: activeTheme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme",
+        shortcut: "Ctrl+T",
+        keywords: ["theme", "dark", "light", "mode", "color"],
+        run: toggleTheme,
+      },
+      { id: "new", label: "New Canvas", shortcut: "Ctrl+N", keywords: ["create", "blank"], run: runNew },
+      { id: "open", label: "Open File…", shortcut: "Ctrl+O", keywords: ["load", "file"], run: runOpen },
+    ];
+    if (mode === "canvas") {
+      base.push(
+        { id: "reload", label: "Reload from Disk", shortcut: "Ctrl+R", keywords: ["refresh", "sync"], run: () => void requestReload() },
+        { id: "save", label: "Save", shortcut: "Ctrl+S", keywords: ["write"], run: () => void saveCurrent(false) },
+        { id: "save-as", label: "Save As…", shortcut: "Ctrl+Shift+S", keywords: ["copy", "rename"], run: () => void saveCurrent(true) },
+        {
+          id: "export",
+          label: "Export Image…",
+          shortcut: "Ctrl+Shift+E",
+          keywords: ["png", "svg"],
+          run: () => apiRef.current?.updateScene({ appState: { openDialog: { name: "imageExport" } } }),
+        },
+        { id: "start", label: "Back to Start Screen", shortcut: "Ctrl+W", keywords: ["home", "recent"], run: runBackToStart },
+      );
+    }
+    base.push({ id: "quit", label: "Close Window", shortcut: "Ctrl+Q", keywords: ["exit", "quit"], run: runCloseWindow });
+    return base;
+  }, [activeTheme, mode, requestReload, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey) return;
+      if (!event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
-      if (key === "n") { event.preventDefault(); void unsavedGate().then((ok) => { if (!ok) return; pathRef.current = null; markDirty(false); setMode("canvas"); setPathLabel("Untitled"); void beginUntitled(); }); }
-      if (key === "o") { event.preventDefault(); void unsavedGate().then(async (ok) => { if (!ok) return; dialogOpenRef.current = true; const picked = await pickOpen(); dialogOpenRef.current = false; if (typeof picked.path === "string") await openPath(picked.path, true); }); }
+      if (key === "k" && !event.shiftKey) { event.preventDefault(); setPaletteOpen((open) => !open); return; }
+      if (key === "t" && !event.shiftKey) { event.preventDefault(); toggleTheme(); return; }
+      if (key === "n") { event.preventDefault(); runNew(); }
+      if (key === "o") { event.preventDefault(); runOpen(); }
       if (key === "s" && event.shiftKey) { event.preventDefault(); void saveCurrent(true); }
       else if (key === "s") { event.preventDefault(); void saveCurrent(false); }
       if (key === "r") { event.preventDefault(); void requestReload(); }
-      if (key === "w") { event.preventDefault(); void unsavedGate().then((ok) => { if (!ok) return; pathRef.current = null; markDirty(false); setMode("start"); void setDocumentPath(""); void refreshRecent(); }); }
-      if (key === "q") { event.preventDefault(); void unsavedGate().then((ok) => { if (ok) void closeWindow(); }); }
+      if (key === "w") { event.preventDefault(); runBackToStart(); }
+      if (key === "q") { event.preventDefault(); runCloseWindow(); }
       if (key === "e" && event.shiftKey) { event.preventDefault(); apiRef.current?.updateScene({ appState: { openDialog: { name: "imageExport" } } }); }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openPath, refreshRecent, requestReload, saveCurrent, unsavedGate]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [requestReload, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
 
   useEffect(() => {
     installExportDownloadHook({
@@ -326,7 +406,9 @@ export default function App() {
 
   if (mode === "start") {
     return (
-      <StartScreen
+      <>
+        <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
+        <StartScreen
         recent={recent}
         status={status}
         onNew={() => { setMode("canvas"); pathRef.current = null; setPathLabel("Untitled"); void beginUntitled(); }}
@@ -341,6 +423,7 @@ export default function App() {
           });
         }}
       />
+      </>
     );
   }
 
@@ -350,10 +433,9 @@ export default function App() {
         filename={pathLabel}
         dirty={dirty}
         syncStatus={syncStatus}
-        preview={preview}
-        onReload={() => void requestReload()}
-        onTogglePreview={() => setPreview((current) => current === "light" ? "dark" : current === "dark" ? null : (theme.mode === "dark" ? "light" : "dark"))}
+        onOpenPalette={() => setPaletteOpen(true)}
       />
+      <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
       {conflictOpen ? (
         <ConflictPrompt
           onReloadDiscard={() => void reloadFromDisk(true)}
@@ -365,7 +447,7 @@ export default function App() {
       <div style={{ flex: 1 }}>
         <Excalidraw
           key={docKey}
-          excalidrawAPI={(api) => { apiRef.current = api; }}
+          onExcalidrawAPI={(api) => { apiRef.current = api; }}
           initialData={initialData}
           theme={resolveExcalidrawTheme(theme, preview)}
           onChange={(elements, appState, files) => {

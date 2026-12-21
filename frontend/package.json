@@ -11,7 +11,7 @@
   },
   "packageManager": "pnpm@10.17.1",
   "dependencies": {
-    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/excalidraw": "0.18.0-6917251",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

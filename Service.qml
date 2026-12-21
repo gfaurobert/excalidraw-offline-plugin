@@ -21,6 +21,11 @@ Item {
     property bool hasGoodTheme: false
     property int nextSessionId: 1
     property var sessions: []
+    property string detectedFontFamily: ""
+    property string systemFontFamily: (root.shell && root.shell.bar && root.shell.bar.fontFamily)
+        ? String(root.shell.bar.fontFamily)
+        : root.detectedFontFamily
+    onSystemFontFamilyChanged: root.writeThemeFile()
 
     function logError(message) {
         console.warn("gregoire.excalidraw: " + message)
@@ -144,6 +149,18 @@ Item {
         id: probe
         blockAllReads: true
         printErrors: false
+    }
+
+    Process {
+        id: fontDetectProc
+        command: ["sh", "-c", "fc-match monospace -f '%{family}\n' 2>/dev/null | head -n1 | cut -d, -f1"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var f = text.trim()
+                if (f) root.detectedFontFamily = f
+            }
+        }
     }
 
     Process {
