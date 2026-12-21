@@ -84,7 +84,11 @@ int main(int argc, char *argv[]) {
 
   FileWatch watch;
   ThemeApply theme;
-  theme.loadFile(parser.value(themeOpt));
+  const QString themeFilePath = parser.value(themeOpt);
+  theme.loadFile(themeFilePath);
+  const QString omarchyCurrentDir = QDir::homePath() + QStringLiteral("/.local/state/omarchy/current");
+  const bool isDefaultRuntimeTheme = themeFilePath.endsWith(QStringLiteral("/gregoire.excalidraw/theme.json"));
+  theme.watchOmarchyStateDir(omarchyCurrentDir, isDefaultRuntimeTheme);
   ControlSocket socket;
   if (!socket.listen(parser.value(socketOpt))) {
     err << "cannot listen on control socket\n";
@@ -96,6 +100,7 @@ int main(int argc, char *argv[]) {
 
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("exoffBridge", &bridge);
+  engine.rootContext()->setContextProperty("exoffTheme", &theme);
   engine.rootContext()->setContextProperty("exoffScheme", &scheme);
   engine.rootContext()->setContextProperty("launchFile", filePath);
   engine.rootContext()->setContextProperty("launchNew", parser.isSet(newOpt));

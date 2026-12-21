@@ -51,10 +51,27 @@ Item {
         return path
     }
 
-    function writeThemeFile() {
-        themeFileView.setText(ThemeParse.themeToJson(root.lastTheme))
+    function resolvedThemePayload() {
+        var payload = ({})
+        for (var k in root.lastTheme) payload[k] = root.lastTheme[k]
+        if (root.systemFontFamily) payload.font_family = root.systemFontFamily
+        return payload
+    }
+
+    function notifySessionsTheme() {
         for (var i = 0; i < root.sessions.length; i++)
             root.sessions[i].sendCommand({ cmd: "theme" })
+    }
+
+    function writeThemeFile() {
+        themeFileView.setText(ThemeParse.themeToJson(root.resolvedThemePayload()))
+        root.notifySessionsTheme()
+    }
+
+    function reloadOmarchyColors() {
+        var target = Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/colors.toml"
+        colorsFile.path = ""
+        colorsFile.path = target
     }
 
     function findSessionByKey(key) {
@@ -173,6 +190,36 @@ Item {
         id: themeFileView
         path: root.themeFile
         atomicWrites: true
+        onSaved: root.notifySessionsTheme()
+    }
+
+    Timer {
+        id: themeReloadTimer
+        interval: 60
+        repeat: false
+        onTriggered: root.reloadOmarchyColors()
+    }
+
+    FileView {
+        id: themeGenerationFile
+        path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme.generation"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            reload()
+            themeReloadTimer.restart()
+        }
+    }
+
+    FileView {
+        id: themeNameFile
+        path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme.name"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            reload()
+            themeReloadTimer.restart()
+        }
     }
 
     FileView {
@@ -185,7 +232,7 @@ Item {
             root.hasGoodTheme = true
             root.writeThemeFile()
         }
-        onFileChanged: reload()
+        onFileChanged: themeReloadTimer.restart()
         onLoadFailed: {
             if (!root.hasGoodTheme) {
                 root.lastTheme = ThemeParse.parseColorsToml("")

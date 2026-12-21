@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cssVarsFromTheme, resolveExcalidrawTheme } from "./theme";
+import { cssVarsFromTheme, resolveExcalidrawTheme, toggleCanvasTheme } from "./theme";
 
-const theme = {
+const darkTheme = {
   mode: "dark" as const,
   excalidrawTheme: "dark" as const,
   background: "#1a1b26",
@@ -13,9 +13,21 @@ const theme = {
   muted: "#414868",
 };
 
+const lightTheme = {
+  mode: "light" as const,
+  excalidrawTheme: "light" as const,
+  background: "#eff1f5",
+  dark_background: "#e3e4e8",
+  darker_background: "#d7d8dc",
+  foreground: "#4c4f69",
+  accent: "#1e66f5",
+  selection: "#ccd0da",
+  muted: "#acb0be",
+};
+
 describe("theme mapping", () => {
   it("maps tokens to CSS custom properties", () => {
-    expect(cssVarsFromTheme(theme)).toEqual({
+    expect(cssVarsFromTheme(darkTheme)).toEqual({
       "--color-primary": "#7aa2f7",
       "--excalidraw-surface": "#13141c",
       "--excalidraw-canvas": "#1a1b26",
@@ -26,11 +38,21 @@ describe("theme mapping", () => {
       "--excalidraw-backdrop": "#0e0e14",
       "--excalidraw-font": "monospace",
     });
-    expect(cssVarsFromTheme({ ...theme, font_family: "JetBrainsMono Nerd Font" })["--excalidraw-font"]).toBe('"JetBrainsMono Nerd Font", monospace');
+    expect(cssVarsFromTheme({ ...darkTheme, font_family: "JetBrainsMono Nerd Font" })["--excalidraw-font"]).toBe('"JetBrainsMono Nerd Font", monospace');
   });
 
-  it("uses the preview override until a live theme push clears it", () => {
-    expect(resolveExcalidrawTheme(theme, "light")).toBe("light");
-    expect(resolveExcalidrawTheme(theme, null)).toBe("dark");
+  it("follows Omarchy theme polarity by default when no canvas override is set", () => {
+    expect(resolveExcalidrawTheme(darkTheme, null)).toBe("dark");
+    expect(resolveExcalidrawTheme(lightTheme, null)).toBe("light");
+  });
+
+  it("keeps an explicit canvas override independent of Omarchy theme switches", () => {
+    const override = toggleCanvasTheme(darkTheme, null);
+    expect(override).toBe("light");
+    expect(resolveExcalidrawTheme(darkTheme, override)).toBe("light");
+    expect(resolveExcalidrawTheme(lightTheme, override)).toBe("light");
+    const darkOverride = toggleCanvasTheme(lightTheme, override);
+    expect(darkOverride).toBe("dark");
+    expect(resolveExcalidrawTheme(lightTheme, darkOverride)).toBe("dark");
   });
 });

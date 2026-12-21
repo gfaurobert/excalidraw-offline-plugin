@@ -12,6 +12,7 @@ find_package(Qt6 REQUIRED COMPONENTS WebEngineQuick WebChannel WebEngineCore)
 set(EXOFF_CORE_SOURCES
   src/scene_io.cpp
   src/recent_store.cpp
+  src/theme_apply.cpp
 )
 
 add_library(exoff_core STATIC ${EXOFF_CORE_SOURCES})
@@ -32,13 +33,13 @@ exoff_add_test(test_scene_io)
 exoff_add_test(test_own_write)
 exoff_add_test(test_recent_migration)
 exoff_add_test(test_path_confine)
+exoff_add_test(test_theme_apply)
 
 qt_add_executable(omarchy-excalidraw
   src/main.cpp
   src/scheme_handler.cpp
   src/bridge.cpp
   src/file_watch.cpp
-  src/theme_apply.cpp
   src/control_socket.cpp
 )
 target_include_directories(omarchy-excalidraw PRIVATE src)

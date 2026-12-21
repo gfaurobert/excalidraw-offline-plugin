@@ -9,7 +9,7 @@ ApplicationWindow {
     height: 800
     visible: true
     title: "Excalidraw Offline"
-    color: "#0e0e14"
+    color: exoffTheme ? exoffTheme.backgroundColor : "#0e0e14"
 
     WebChannel {
         id: channel
@@ -18,6 +18,7 @@ ApplicationWindow {
     WebEngineView {
         id: view
         anchors.fill: parent
+        backgroundColor: exoffTheme ? exoffTheme.backgroundColor : "#0e0e14"
         webChannel: channel
         url: "exoff://app/index.html"
         onLoadingChanged: function(loadRequest) {

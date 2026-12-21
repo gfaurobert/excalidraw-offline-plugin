@@ -11,7 +11,7 @@ import { InfoModal } from "./InfoModal";
 import { AUTOSAVE_MS, shouldAutosave } from "./lib/autosave";
 import { planReload } from "./lib/reload-guard";
 import { dirtySceneKey, sanitizeLoadedAppState, serializeScene } from "./lib/scene-serialize";
-import { applyThemeToDocument, resolveExcalidrawTheme, type ResolvedTheme } from "./lib/theme";
+import { applyThemeToDocument, resolveExcalidrawTheme, toggleCanvasTheme, type ResolvedTheme } from "./lib/theme";
 import { blobToBase64, installExportDownloadHook } from "./offline-export-download-hook";
 import {
   autosaveScene,
@@ -77,7 +77,7 @@ export default function App() {
   const [pathLabel, setPathLabel] = useState("Untitled");
   const [conflictOpen, setConflictOpen] = useState(false);
   const [theme, setTheme] = useState<ResolvedTheme>(fallbackTheme);
-  const [preview, setPreview] = useState<"dark" | "light" | null>(null);
+  const [canvasThemeOverride, setCanvasThemeOverride] = useState<"dark" | "light" | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -244,7 +244,6 @@ export default function App() {
       onThemeChanged((themeJson) => {
         const next = JSON.parse(themeJson) as ResolvedTheme;
         setTheme(next);
-        setPreview(null);
         applyThemeToDocument(next);
       });
       onFileChanged(() => {
@@ -292,14 +291,10 @@ export default function App() {
     })();
   }, [openPath, refreshRecent, reloadFromDisk, requestReload]);
 
-  const activeTheme = resolveExcalidrawTheme(theme, preview);
+  const activeTheme = resolveExcalidrawTheme(theme, canvasThemeOverride);
 
   const toggleTheme = useCallback(() => {
-    setPreview((current) => {
-      const effective = resolveExcalidrawTheme(theme, current);
-      const next = effective === "dark" ? "light" : "dark";
-      return next === theme.mode ? null : next;
-    });
+    setCanvasThemeOverride((current) => toggleCanvasTheme(theme, current));
   }, [theme]);
 
   const runNew = useCallback(() => {
@@ -344,7 +339,7 @@ export default function App() {
     const base: CommandAction[] = [
       {
         id: "toggle-theme",
-        label: activeTheme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme",
+        label: activeTheme === "dark" ? "Switch Canvas to Light Theme" : "Switch Canvas to Dark Theme",
         shortcut: "Ctrl+T",
         keywords: ["theme", "dark", "light", "mode", "color"],
         run: toggleTheme,
@@ -462,7 +457,7 @@ export default function App() {
           key={docKey}
           onExcalidrawAPI={(api) => { apiRef.current = api; }}
           initialData={initialData}
-          theme={resolveExcalidrawTheme(theme, preview)}
+          theme={activeTheme}
           onChange={(elements, appState, files) => {
             const next = { elements: [...elements], appState: appState as unknown as Record<string, unknown>, files };
             sceneRef.current = next;
