@@ -95,7 +95,7 @@ EXC=~/.config/omarchy/plugins/gregoire.excalidraw/bin/excalidraw
 
 $EXC render drawing.excalidraw --out drawing.png      # or .svg
 $EXC render deck.excalidraw --all-frames --out slides/
-$EXC check drawing.excalidraw                          # validate a file
+$EXC check drawing.excalidraw                          # find layout problems
 $EXC mermaid flow.mmd --out flow.excalidraw            # Mermaid → Excalidraw
 $EXC diagram diagram.json --out diagram.excalidraw     # JSON spec → Excalidraw
 ```
