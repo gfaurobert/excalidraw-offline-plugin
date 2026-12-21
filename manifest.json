@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "gregoire.excalidraw",
+  "name": "Excalidraw",
+  "version": "0.1.0",
+  "author": "Gregor Faurobert",
+  "license": "MIT",
+  "description": "Local Excalidraw drawings for Omarchy, with live reload for agent-edited .excalidraw files.",
+  "kinds": ["panel", "service"],
+  "keepLoaded": true,
+  "entryPoints": {
+    "panel": "Plugin.qml",
+    "service": "Service.qml"
+  }
+}

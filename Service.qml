@@ -1,0 +1,355 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "ThemeParse.js" as ThemeParse
+import "WindowMap.js" as WindowMap
+
+Item {
+    id: root
+    property var shell
+    property var manifest
+    property string pluginDir: {
+        var url = Qt.resolvedUrl(".").toString()
+        return decodeURIComponent(url.replace("file://", "")).replace(/\/$/, "")
+    }
+    property string hostBinary: pluginDir + "/host/build/omarchy-excalidraw"
+    property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gregoire.excalidraw"
+    property string themeFile: runtimeDir + "/theme.json"
+    property var windowMap: ({})
+    property var pathAlias: ({})
+    property var lastTheme: ThemeParse.parseColorsToml("")
+    property bool hasGoodTheme: false
+    property int nextSessionId: 1
+    property var sessions: []
+
+    function logError(message) {
+        console.warn("gregoire.excalidraw: " + message)
+    }
+
+    function fileReadable(path) {
+        probe.blockAllReads = true
+        probe.printErrors = false
+        if (probe.path === path)
+            probe.path = ""
+        probe.path = path
+        try {
+            probe.text()
+            return probe.loaded
+        } catch (error) {
+            return false
+        }
+    }
+
+    function lookupKey(path) {
+        if (root.windowMap[path]) return path
+        if (root.pathAlias[path] && root.windowMap[root.pathAlias[path]]) return root.pathAlias[path]
+        return path
+    }
+
+    function writeThemeFile() {
+        themeFileView.setText(ThemeParse.themeToJson(root.lastTheme))
+        for (var i = 0; i < root.sessions.length; i++)
+            root.sessions[i].sendCommand({ cmd: "theme" })
+    }
+
+    function findSessionByKey(key) {
+        for (var i = 0; i < root.sessions.length; i++) {
+            if (root.sessions[i].mapKey === key) return root.sessions[i]
+        }
+        return null
+    }
+
+    function spawnHost(args, mapKey, kind, requestedPath) {
+        if (!root.fileReadable(root.hostBinary)) {
+            root.logError("host binary missing; run make build: " + root.hostBinary)
+            return null
+        }
+        var session = sessionComponent.createObject(root, {
+            mapKey: mapKey,
+            kind: kind,
+            requestedPath: requestedPath || "",
+            documentPath: requestedPath || "",
+            commandArgs: args
+        })
+        root.sessions = root.sessions.concat([session])
+        session.start()
+        return session
+    }
+
+    function focusKey(key) {
+        var session = findSessionByKey(key)
+        if (session) session.focus()
+    }
+
+    function openStart() {
+        var decision = WindowMap.decideSpawn(root.windowMap, { kind: "start" })
+        if (decision.action === "focus") {
+            focusKey(decision.key)
+            return JSON.stringify({ ok: true, path: null, focused: true })
+        }
+        var session = spawnHost(["--control-socket", "", "--theme-file", root.themeFile], "start", "start", "")
+        if (!session) return JSON.stringify({ ok: false, error: "host binary missing" })
+        return JSON.stringify({ ok: true, path: null, focused: false })
+    }
+
+    function openNew() {
+        var session = spawnHost(["--new", "--control-socket", "", "--theme-file", root.themeFile], "untitled", "untitled", "")
+        if (!session) return JSON.stringify({ ok: false, error: "host binary missing" })
+        return JSON.stringify({ ok: true, pid: session.pid })
+    }
+
+    function openPath(path) {
+        if (!path || path.charAt(0) !== "/")
+            return JSON.stringify({ ok: false, error: "path must be absolute" })
+        if (!root.fileReadable(path)) {
+            root.logError("missing or unreadable drawing: " + path)
+            return JSON.stringify({ ok: false, error: "file missing" })
+        }
+        var key = root.lookupKey(path)
+        var decision = WindowMap.decideSpawn(root.windowMap, { kind: "open", path: key, exists: true })
+        if (decision.action === "focus") {
+            focusKey(decision.key)
+            return JSON.stringify({ ok: true, path: decision.key, focused: true })
+        }
+        if (decision.action === "sendOpen") {
+            var startSession = findSessionByKey("start")
+            if (startSession) startSession.sendCommand({ cmd: "open", path: path })
+            return JSON.stringify({ ok: true, path: path, focused: true })
+        }
+        var session = spawnHost(["--file", path, "--control-socket", "", "--theme-file", root.themeFile], path, "file", path)
+        if (!session) return JSON.stringify({ ok: false, error: "host binary missing" })
+        return JSON.stringify({ ok: true, path: path, focused: false })
+    }
+
+    function reloadPath(path) {
+        var session = findSessionByKey(root.lookupKey(path))
+        if (!session) return JSON.stringify({ ok: false, error: "no window has that path" })
+        session.sendCommand({ cmd: "reload" })
+        return JSON.stringify({ ok: true })
+    }
+
+    function listJson() {
+        return JSON.stringify({ ok: true, windows: WindowMap.listWindows(root.windowMap) })
+    }
+
+    function rememberAlias(requestedPath, canonicalPath) {
+        if (!requestedPath || !canonicalPath || requestedPath === canonicalPath) return
+        var next = ({})
+        for (var key in root.pathAlias) next[key] = root.pathAlias[key]
+        next[requestedPath] = canonicalPath
+        root.pathAlias = next
+    }
+
+    FileView {
+        id: probe
+        blockAllReads: true
+        printErrors: false
+    }
+
+    Process {
+        id: runtimeMkdir
+        command: ["mkdir", "-p", root.runtimeDir]
+        running: true
+    }
+
+    FileView {
+        id: themeFileView
+        path: root.themeFile
+        atomicWrites: true
+    }
+
+    FileView {
+        id: colorsFile
+        path: Quickshell.env("HOME") + "/.local/state/omarchy/current/theme/colors.toml"
+        watchChanges: true
+        printErrors: false
+        onLoaded: {
+            root.lastTheme = ThemeParse.parseColorsToml(text())
+            root.hasGoodTheme = true
+            root.writeThemeFile()
+        }
+        onFileChanged: reload()
+        onLoadFailed: {
+            if (!root.hasGoodTheme) {
+                root.lastTheme = ThemeParse.parseColorsToml("")
+                root.writeThemeFile()
+            }
+        }
+    }
+
+    Component {
+        id: sessionComponent
+        HostSession {}
+    }
+
+    component HostSession: QtObject {
+        id: session
+        property string mapKey
+        property string kind
+        property string requestedPath: ""
+        property string documentPath: ""
+        property var commandArgs: []
+        property int pid: 0
+        property string socketPath: ""
+        property int focusTries: 0
+
+        function start() {
+            session.socketPath = root.runtimeDir + "/host-" + root.nextSessionId + ".sock"
+            root.nextSessionId += 1
+            var args = [root.hostBinary]
+            for (var i = 0; i < session.commandArgs.length; i++) {
+                if (session.commandArgs[i] === "--control-socket") {
+                    args.push("--control-socket")
+                    args.push(session.socketPath)
+                    i += 1
+                    continue
+                }
+                if (session.commandArgs[i] === "") continue
+                args.push(session.commandArgs[i])
+            }
+            hostProc.command = args
+            hostProc.running = true
+            if (hostProc.processId) session.pid = hostProc.processId
+        }
+
+        function sendCommand(command) {
+            if (!sock.connected) return false
+            sock.write(JSON.stringify(command) + "\n")
+            sock.flush()
+            return true
+        }
+
+        function focus() {
+            session.focusTries = 0
+            focusTimer.restart()
+        }
+
+        function restorePreviousDocument() {
+            if (session.documentPath)
+                session.sendCommand({ cmd: "open", path: session.documentPath })
+            else if (session.kind === "untitled")
+                session.sendCommand({ cmd: "open", path: "", untitled: true })
+            else
+                session.sendCommand({ cmd: "open", path: "" })
+        }
+
+        Process {
+            id: hostProc
+            stderr: StdioCollector {
+                id: hostErr
+                onStreamFinished: if (hostErr.text) root.logError(hostErr.text)
+            }
+            onStarted: session.pid = hostProc.processId
+            onExited: function(code, status) {
+                root.windowMap = WindowMap.removePid(root.windowMap, session.pid)
+                sock.connected = false
+                cleanupSock.command = ["rm", "-f", session.socketPath]
+                cleanupSock.running = true
+                if (code !== 0)
+                    root.logError("host binary missing or crashed: " + root.hostBinary + " " + hostErr.text)
+                root.sessions = root.sessions.filter(function(item) { return item !== session })
+                session.destroy()
+            }
+        }
+
+        Process { id: cleanupSock }
+
+        Socket {
+            id: sock
+            path: session.socketPath
+            parser: SplitParser {
+                onRead: function(line) {
+                    var event = JSON.parse(line)
+                    if (event.event === "ready") {
+                        var key = event.path ? event.path : (event.kind === "untitled" ? ("untitled:" + event.pid) : "start")
+                        if (event.path && root.windowMap[event.path] && root.windowMap[event.path].pid !== event.pid) {
+                            root.focusKey(event.path)
+                            session.sendCommand({ cmd: "close" })
+                            return
+                        }
+                        var next = WindowMap.removePid(root.windowMap, event.pid)
+                        next[key] = { path: event.path, pid: event.pid, kind: event.kind }
+                        root.windowMap = next
+                        root.rememberAlias(session.requestedPath, event.path)
+                        session.mapKey = key
+                        session.pid = event.pid
+                        session.kind = event.kind
+                        session.documentPath = event.path ? event.path : ""
+                    }
+                    if (event.event === "pathChanged") {
+                        var kind = event.kind ? event.kind : (event.path ? "file" : "start")
+                        var target = event.path ? event.path : (kind === "untitled" ? ("untitled:" + session.pid) : "start")
+                        if (target === "start" && root.windowMap.start && root.windowMap.start.pid !== session.pid) {
+                            root.focusKey("start")
+                            session.sendCommand({ cmd: "close" })
+                            return
+                        }
+                        if (event.path && root.windowMap[event.path] && root.windowMap[event.path].pid !== session.pid) {
+                            root.focusKey(event.path)
+                            session.restorePreviousDocument()
+                            return
+                        }
+                        var rekeyed = WindowMap.removePid(root.windowMap, session.pid)
+                        rekeyed[target] = { path: event.path, pid: session.pid, kind: kind }
+                        root.windowMap = rekeyed
+                        session.mapKey = target
+                        session.kind = kind
+                        session.documentPath = event.path ? event.path : ""
+                    }
+                    if (event.event === "closed") {
+                        root.windowMap = WindowMap.removePid(root.windowMap, event.pid)
+                    }
+                }
+            }
+            onConnectedChanged: {
+                if (sock.connected && session.focusTries > 0) session.sendCommand({ cmd: "focus" })
+            }
+        }
+
+        Timer {
+            interval: 100
+            repeat: true
+            running: true
+            onTriggered: {
+                if (!sock.connected) sock.connected = true
+            }
+        }
+
+        Timer {
+            id: focusTimer
+            interval: 100
+            repeat: true
+            onTriggered: {
+                session.focusTries += 1
+                if (session.sendCommand({ cmd: "focus" }) || session.focusTries >= 20) {
+                    if (session.focusTries >= 20 && !sock.connected)
+                        root.logError("focus retry exhausted for pid " + session.pid)
+                    focusTimer.stop()
+                }
+            }
+        }
+    }
+
+    IpcHandler {
+        target: "excalidraw"
+
+        function open(path: string): string {
+            return root.openPath(path)
+        }
+
+        // QML rejects a function named new; the escape keeps the IPC method name.
+        function \u006eew(): string {
+            return root.openNew()
+        }
+
+        function reload(path: string): string {
+            return root.reloadPath(path)
+        }
+
+        function list(): string {
+            return root.listJson()
+        }
+    }
+
+    Component.onCompleted: root.writeThemeFile()
+}
