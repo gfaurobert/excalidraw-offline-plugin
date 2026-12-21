@@ -9,7 +9,7 @@ Companion to `excalidraw-sketching`. Agents CRUD `.excalidraw` files under
 {
   "type": "excalidraw",
   "version": 2,
-  "source": "excalidraw-offline-bin",
+  "source": "gregoire.excalidraw",
   "elements": [],
   "appState": {
     "viewBackgroundColor": "#ffffff",
@@ -264,7 +264,7 @@ Path: `sketches/sketch-abc123.excalidraw`
 {
   "type": "excalidraw",
   "version": 2,
-  "source": "excalidraw-offline-bin",
+  "source": "gregoire.excalidraw",
   "elements": [],
   "appState": {
     "viewBackgroundColor": "#ffffff",
