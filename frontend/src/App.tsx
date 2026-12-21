@@ -135,7 +135,7 @@ export default function App() {
     setDocKey((key) => key + 1);
     setMode("canvas");
     setPathLabel(basename(doc.path));
-    void setWindowTitle(`Excalidraw — ${doc.path}`);
+    void setWindowTitle(`Excalidraw Offline — ${doc.path}`);
     void setDocumentPath(doc.path);
     if (!scrollToContent && viewportRef.current && apiRef.current) {
       apiRef.current.updateScene({ appState: viewportRef.current });
@@ -281,7 +281,7 @@ export default function App() {
         setMode("canvas");
         pathRef.current = null;
         setPathLabel("Untitled");
-        void setWindowTitle("Excalidraw — Untitled");
+        void setWindowTitle("Excalidraw Offline — Untitled");
       }
       await ready();
     })();

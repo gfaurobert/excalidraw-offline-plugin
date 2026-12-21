@@ -8,7 +8,7 @@ ApplicationWindow {
     width: 1280
     height: 800
     visible: true
-    title: "Excalidraw"
+    title: "Excalidraw Offline"
     color: "#0e0e14"
 
     WebChannel {
