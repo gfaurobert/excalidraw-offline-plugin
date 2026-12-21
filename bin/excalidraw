@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RUNTIME="$ROOT/cli/runtime"
+NODE_BIN="${NODE_BIN:-node}"
+CLI_ENTRY="$RUNTIME/node_modules/@excalidraw/cli/dist/main.js"
+
+if ! command -v "$NODE_BIN" >/dev/null 2>&1; then
+  echo "bin/excalidraw: node is missing; install Node.js 22 or newer" >&2
+  exit 1
+fi
+
+NODE_MAJOR="$("$NODE_BIN" -p "process.versions.node.split('.')[0]")"
+if [[ "$NODE_MAJOR" -lt 22 ]]; then
+  echo "bin/excalidraw: Node.js 22 or newer is required; found $("$NODE_BIN" -v)" >&2
+  exit 1
+fi
+
+if [[ ! -f "$CLI_ENTRY" ]]; then
+  echo "bin/excalidraw: @excalidraw/cli runtime is missing; run make build" >&2
+  exit 1
+fi
+
+exec "$NODE_BIN" "$CLI_ENTRY" "$@"

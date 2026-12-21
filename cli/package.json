@@ -1,0 +1,9 @@
+{
+  "name": "gregoire-excalidraw-cli",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "@excalidraw/cli": "1.4.0"
+  },
+  "packageManager": "pnpm@10.17.1"
+}

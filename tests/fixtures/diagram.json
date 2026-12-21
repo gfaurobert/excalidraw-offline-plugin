@@ -1,0 +1,9 @@
+{
+  "nodes": [
+    { "id": "agent", "label": "Agent" },
+    { "id": "file", "label": "File" }
+  ],
+  "edges": [
+    { "from": "agent", "to": "file" }
+  ]
+}
