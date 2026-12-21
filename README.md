@@ -1,87 +1,126 @@
-# gregoire.excalidraw
+<p align="center">
+  <img src="assets/icon.png" width="96" alt="Excalidraw Offline icon">
+</p>
 
-Local Excalidraw drawings for Omarchy. A person edits in a desktop window. An agent writes the same `.excalidraw` file and renders PNG or SVG with the packaged CLI. The open window follows those writes.
+<h1 align="center">Excalidraw Offline for Omarchy</h1>
 
-## Requirements
+<p align="center">A fully offline Excalidraw desktop window for <a href="https://omarchy.org">Omarchy</a> that live-reloads <code>.excalidraw</code> files as you — or your AI agent — edit them.</p>
 
-- Omarchy with `omarchy-shell` and Hyprland
-- Quickshell 0.3.2
-- `qt6-base`, `qt6-declarative`, `qt6-webengine`, `qt6-webchannel`
-- `cmake` and a C++ compiler
-- Node.js 22 or newer, and `pnpm`
-- A Chromium-family browser for `@excalidraw/cli`
+<p align="center">
+  <img src="docs/screenshots/canvas-dark.png" width="49%" alt="Dark theme canvas">
+  <img src="docs/screenshots/canvas-light.png" width="49%" alt="Light theme canvas">
+</p>
+<p align="center">
+  <img src="docs/screenshots/palette-dark.png" width="49%" alt="Command palette (Ctrl+K)">
+  <img src="docs/screenshots/start-dark.png" width="49%" alt="Start screen with recent files">
+</p>
 
-## Build
+## Features
+
+- **100% offline** — Excalidraw and all its fonts are bundled; no network needed.
+- **Native host** — a small Qt6 WebEngine window launched by Omarchy's QuickShell, one window per file.
+- **Omarchy theme sync** — follows your current Omarchy theme; `Ctrl+T` flips the canvas between dark and light.
+- **Live reload** — external writes to the open file (or its `assets/` folder) reload instantly; unsaved local edits trigger a conflict banner instead of being overwritten.
+- **`assets/` sidecar images** — embedded images live next to the drawing instead of bloating the JSON.
+- **Command palette** — `Ctrl+K` for every action and shortcut.
+- **AI agent skill installer** — installs the `excalidraw-sketching` skill for Claude Code, `.agents/skills` (Codex, Cursor, Copilot, Gemini, OpenCode), Kiro, and Cline.
+- **Bundled `@excalidraw/cli`** — render PNG/SVG, validate files, and convert Mermaid or JSON diagrams, headless.
+- **Omarchy IPC** — open, create, reload, and list drawings from scripts.
+
+## Installation
+
+Install the dependencies (Arch / Omarchy):
 
 ```bash
-make build
+sudo pacman -S --needed qt6-base qt6-declarative qt6-webengine qt6-webchannel cmake base-devel chromium
+mise use -g node@22 pnpm
 ```
 
-`make build` compiles `host/build/omarchy-excalidraw`, builds `frontend/dist`, and installs `@excalidraw/cli@1.4.0` into a symlink-free `cli/runtime/`.
-
-## Install
-
-Development or local install:
+Add, build, and enable the plugin:
 
 ```bash
-scripts/install.sh --dev
-omarchy-shell shell rescanPlugins
+omarchy plugin add https://github.com/gfaurobert/excalidraw-offline-plugin.git
+cd ~/.config/omarchy/plugins/gregoire.excalidraw
+scripts/install.sh          # builds the Qt host, frontend, and bundled CLI
 omarchy plugin enable gregoire.excalidraw
 ```
 
-Later distribution install:
+`omarchy plugin add` only clones the repo — run `scripts/install.sh` once (and after updates) to build. Requires Omarchy with `omarchy-shell`, Hyprland, and Quickshell 0.3.2+.
 
-```bash
-omarchy plugin add <git-url> --enable
-cd ~/.config/omarchy/plugins/gregoire.excalidraw
-scripts/install.sh
-```
+### Optional: `Super+E` shortcut
 
-`omarchy plugin add` clones the repository and does not compile the host. Run `scripts/install.sh` after adding the plugin. Until that build finishes, summon logs that the host binary is missing and the shell keeps running.
-
-Validate the installed tree:
-
-```bash
-omarchy plugin validate ~/.config/omarchy/plugins/gregoire.excalidraw
-```
-
-## Open a drawing
-
-```bash
-omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'
-omarchy-shell shell summon gregoire.excalidraw ''
-omarchy-shell excalidraw open /abs/path/diagram.excalidraw
-omarchy-shell excalidraw new
-omarchy-shell excalidraw reload /abs/path/diagram.excalidraw
-omarchy-shell excalidraw list
-```
-
-An empty payload opens the start screen. A missing path is an error. The plugin does not create the file.
-
-## Agent render
-
-```bash
-bin/excalidraw render drawing.excalidraw --out drawing.png
-bin/excalidraw render drawing.excalidraw --out drawing.svg
-bin/excalidraw render deck.excalidraw --all-frames --out slides/
-bin/excalidraw mermaid flow.mmd --out flow.excalidraw
-bin/excalidraw diagram diagram.json --out diagram.excalidraw
-```
-
-The GUI window is not required for CLI render.
-
-## Optional keybinding
-
-The plugin does not write Hyprland bindings. Example:
+The plugin never touches your Hyprland bindings. To add a run-or-raise shortcut:
 
 ```lua
-o.bind("SUPER + D", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gregoire.excalidraw ''"))
+o.bind("SUPER + E", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gregoire.excalidraw ''"))
 ```
 
-## Tests
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+K` | Command palette |
+| `Ctrl+T` | Toggle dark / light canvas |
+| `Ctrl+N` | New canvas |
+| `Ctrl+O` | Open file… |
+| `Ctrl+S` | Save |
+| `Ctrl+Shift+S` | Save as… |
+| `Ctrl+Shift+E` | Export image (PNG / SVG)… |
+| `Ctrl+R` | Reload from disk |
+| `Ctrl+W` | Back to start screen |
+| `Ctrl+Q` | Close window |
+
+All regular Excalidraw shortcuts work as usual.
+
+## Omarchy IPC
 
 ```bash
-make test
+omarchy-shell shell ipc call excalidraw open ~/Notes/diagram.excalidraw   # open (or focus) a file
+omarchy-shell shell ipc call excalidraw new                               # new untitled canvas
+omarchy-shell shell ipc call excalidraw reload ~/Notes/diagram.excalidraw # force reload from disk
+omarchy-shell shell ipc call excalidraw list                              # open windows as JSON
+
+omarchy-shell shell summon gregoire.excalidraw ''                          # start screen
+omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'
 ```
 
-Live desktop checks are listed in `docs/superpowers/plans/2026-12-21-excalidraw-omarchy-plugin.md` Task 6.
+Paths must point to an existing file; the plugin does not create it.
+
+## Bundled CLI
+
+`bin/excalidraw` wraps a pinned `@excalidraw/cli` and works without the GUI:
+
+```bash
+EXC=~/.config/omarchy/plugins/gregoire.excalidraw/bin/excalidraw
+
+$EXC render drawing.excalidraw --out drawing.png      # or .svg
+$EXC render deck.excalidraw --all-frames --out slides/
+$EXC check drawing.excalidraw                          # validate a file
+$EXC mermaid flow.mmd --out flow.excalidraw            # Mermaid → Excalidraw
+$EXC diagram diagram.json --out diagram.excalidraw     # JSON spec → Excalidraw
+```
+
+## AI Agent Skill
+
+Open `Ctrl+K` → **Skills — Install excalidraw-sketching** to copy the bundled skill into your agent's skills folder — globally, per project, or to a custom directory. Supported targets:
+
+- Claude Code (`.claude/skills`)
+- `.agents/skills` (Codex, Cursor, Copilot, Gemini, OpenCode)
+- Kiro (`.kiro/skills`)
+- Cline (`.cline/skills`)
+
+The skill teaches agents to write clean `.excalidraw` files, render them with the bundled CLI, and open them in this window — which then follows every write live.
+
+## Development
+
+```bash
+make build   # host + frontend + CLI runtime
+make test    # unit tests, host tests, CLI smoke test
+scripts/install.sh --dev   # sync a checkout into ~/.config/omarchy/plugins
+```
+
+## License
+
+[MIT](LICENSE) © Gregor Faurobert.
+
+Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) and [`@excalidraw/cli`](https://www.npmjs.com/package/@excalidraw/cli). Not affiliated with the Excalidraw team.
