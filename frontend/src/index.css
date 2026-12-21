@@ -66,7 +66,7 @@ html, body, #root {
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 12vh;
+  padding-top: 8vh;
 }
 
 .exoff-palette {
@@ -101,7 +101,7 @@ html, body, #root {
   list-style: none;
   margin: 0;
   padding: 6px;
-  max-height: 320px;
+  max-height: 80vh;
   overflow-y: auto;
 }
 

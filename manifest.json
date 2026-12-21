@@ -15,5 +15,5 @@
     "panel": "Plugin.qml",
     "service": "Service.qml"
   },
-  "icon": "assets/icon.svg"
+  "icon": "assets/icon.png"
 }
