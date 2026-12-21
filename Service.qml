@@ -182,7 +182,7 @@ Item {
         HostSession {}
     }
 
-    component HostSession: QtObject {
+    component HostSession: Item {
         id: session
         property string mapKey
         property string kind
