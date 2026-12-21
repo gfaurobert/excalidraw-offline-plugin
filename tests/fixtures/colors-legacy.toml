@@ -1,0 +1,4 @@
+theme_type = "light"
+background = "#ffffff"
+foreground = "#1e1e1e"
+accent = "#1971c2"
