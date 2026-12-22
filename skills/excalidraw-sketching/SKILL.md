@@ -28,13 +28,15 @@ symlink):
 
 1. Choose **Global (`~`)**, **Project**, or **Custom**.
 2. For **Global** or **Project**, pick one or more agent targets (defaults:
-   `.agents/skills` and **Claude Code**).
+   **Grok Build**, **Grok**, `.agents/skills` and **Claude Code**).
 3. **Custom** — pick any folder; the skill is copied to
    `<folder>/excalidraw-sketching/`.
 
 | Target | Global path | Project path |
 |--------|-------------|--------------|
-| `.agents/skills` (Codex, Cursor, GitHub Copilot, Gemini CLI, OpenCode, Amp, Goose, Roo Code, Windsurf) | `~/.agents/skills/excalidraw-sketching/` | `<root>/.agents/skills/excalidraw-sketching/` |
+| Grok Build | `~/.cursor/skills/excalidraw-sketching/` | `<root>/.cursor/skills/excalidraw-sketching/` |
+| Grok | `~/.grok/skills/excalidraw-sketching/` | `<root>/.grok/skills/excalidraw-sketching/` |
+| `.agents/skills` (Codex, GitHub Copilot, Gemini CLI, OpenCode, Amp, Goose, Roo Code, Windsurf) | `~/.agents/skills/excalidraw-sketching/` | `<root>/.agents/skills/excalidraw-sketching/` |
 | Claude Code | `~/.claude/skills/excalidraw-sketching/` | `<root>/.claude/skills/excalidraw-sketching/` |
 | Kiro | `~/.kiro/skills/excalidraw-sketching/` | `<root>/.kiro/skills/excalidraw-sketching/` |
 | Cline | `~/.cline/skills/excalidraw-sketching/` | `<root>/.cline/skills/excalidraw-sketching/` |

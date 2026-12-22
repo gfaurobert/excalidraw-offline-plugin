@@ -9,7 +9,9 @@ export interface SkillsModalProps {
 type Scope = "global" | "project" | "custom";
 
 const AGENT_TARGETS = [
-  { id: "agents", label: ".agents/skills (Codex, Cursor, Copilot, Gemini, OpenCode)", subdir: ".agents/skills/excalidraw-sketching", defaultOn: true },
+  { id: "grokbuild", label: "Grok Build", subdir: ".cursor/skills/excalidraw-sketching", defaultOn: true },
+  { id: "grok", label: "Grok", subdir: ".grok/skills/excalidraw-sketching", defaultOn: true },
+  { id: "agents", label: ".agents/skills (Codex, Copilot, Gemini, OpenCode)", subdir: ".agents/skills/excalidraw-sketching", defaultOn: true },
   { id: "claude", label: "Claude Code", subdir: ".claude/skills/excalidraw-sketching", defaultOn: true },
   { id: "kiro", label: "Kiro", subdir: ".kiro/skills/excalidraw-sketching", defaultOn: false },
   { id: "cline", label: "Cline", subdir: ".cline/skills/excalidraw-sketching", defaultOn: false },
@@ -21,6 +23,8 @@ export function SkillsModal({ open, onClose }: SkillsModalProps) {
   const [projectRoot, setProjectRoot] = useState("");
   const [customDir, setCustomDir] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({
+    grokbuild: true,
+    grok: true,
     agents: true,
     claude: true,
     kiro: false,

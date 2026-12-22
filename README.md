@@ -23,7 +23,7 @@
 - **Live reload** — external writes to the open file (or its `assets/` folder) reload instantly; unsaved local edits trigger a conflict banner instead of being overwritten.
 - **`assets/` sidecar images** — embedded images live next to the drawing instead of bloating the JSON.
 - **Command palette** — `Ctrl+K` for every action and shortcut.
-- **AI agent skill installer** — installs the `excalidraw-sketching` skill for Claude Code, `.agents/skills` (Codex, Cursor, Copilot, Gemini, OpenCode), Kiro, and Cline.
+- **AI agent skill installer** — installs the `excalidraw-sketching` skill for Grok Build, Grok, `.agents/skills` (Codex, Copilot, Gemini, OpenCode), Claude Code, Kiro, and Cline.
 - **Bundled `@excalidraw/cli`** — render PNG/SVG, validate files, and convert Mermaid or JSON diagrams, headless.
 - **Omarchy IPC** — open, create, reload, and list drawings from scripts.
 
@@ -104,8 +104,10 @@ $EXC diagram diagram.json --out diagram.excalidraw     # JSON spec → Excalidra
 
 Open `Ctrl+K` → **Skills — Install excalidraw-sketching** to copy the bundled skill into your agent's skills folder — globally, per project, or to a custom directory. Supported targets:
 
+- Grok Build (`.cursor/skills`)
+- Grok (`.grok/skills`)
+- `.agents/skills` (Codex, Copilot, Gemini, OpenCode)
 - Claude Code (`.claude/skills`)
-- `.agents/skills` (Codex, Cursor, Copilot, Gemini, OpenCode)
 - Kiro (`.kiro/skills`)
 - Cline (`.cline/skills`)
 
