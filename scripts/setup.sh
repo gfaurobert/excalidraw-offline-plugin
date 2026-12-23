@@ -283,6 +283,32 @@ safe_extract_prebuilt_tar() {
   fi
 }
 
+PREBUILT_PIN_DIR="${ROOT}/scripts/prebuilt/sha256"
+
+# Print the short SHA of the commit whose prebuilt build this checkout may use.
+# The release workflow commits the pin *after* the build commit, so HEAD is
+# usually the pin commit. A pin for an older commit is accepted only when
+# nothing but the pin directory changed between that commit and HEAD.
+resolve_pinned_build_commit() {
+  local pin base
+  if [[ -f "${PREBUILT_PIN_DIR}/${COMMIT}.sha256" ]]; then
+    printf '%s' "${COMMIT}"
+    return 0
+  fi
+  for pin in "${PREBUILT_PIN_DIR}"/*.sha256; do
+    [[ -f "${pin}" ]] || continue
+    base="$(basename "${pin}" .sha256)"
+    [[ "${base}" =~ ^[0-9a-f]{7,40}$ ]] || continue
+    git -C "${ROOT}" cat-file -e "${base}^{commit}" 2>/dev/null || continue
+    git -C "${ROOT}" merge-base --is-ancestor "${base}" HEAD 2>/dev/null || continue
+    if [[ -z "$(git -C "${ROOT}" diff --name-only "${base}" HEAD -- . ':(exclude)scripts/prebuilt/sha256')" ]]; then
+      printf '%s' "${base}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 try_prebuilt_download() {
   [[ "${EXOFF_FORCE_LOCAL_BUILD:-0}" != "1" ]] || {
     echo "==> EXOFF_FORCE_LOCAL_BUILD=1 set; skipping prebuilt download."
@@ -297,15 +323,18 @@ try_prebuilt_download() {
     return 1
   }
 
-  local slug asset tag url tmpdir stage token expected_hash checksum_file curl_cfg
+  local slug asset tag url tmpdir stage token expected_hash checksum_file curl_cfg build_commit
   slug="$(read_repo_slug)"
-  asset="excalidraw-offline-v${VERSION}-${COMMIT}-linux-${ARCH}.tar.gz"
-  tag="prebuilt-${COMMIT}"
-  url="https://github.com/${slug}/releases/download/${tag}"
-  checksum_file="${ROOT}/scripts/prebuilt/sha256/${COMMIT}.sha256"
-  expected_hash="$(read_pinned_prebuilt_checksum "${asset}" "${checksum_file}")" || {
+  build_commit="$(resolve_pinned_build_commit)" || {
     echo "==> No pinned checksum in repo for commit ${COMMIT}; falling back to local build."
-    echo "==> (Expected ${checksum_file})"
+    return 1
+  }
+  asset="excalidraw-offline-v${VERSION}-${build_commit}-linux-${ARCH}.tar.gz"
+  tag="prebuilt-${build_commit}"
+  url="https://github.com/${slug}/releases/download/${tag}"
+  checksum_file="${PREBUILT_PIN_DIR}/${build_commit}.sha256"
+  expected_hash="$(read_pinned_prebuilt_checksum "${asset}" "${checksum_file}")" || {
+    echo "==> Pinned checksum ${checksum_file} does not match ${asset}; falling back to local build."
     return 1
   }
 

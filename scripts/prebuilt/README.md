@@ -8,4 +8,4 @@ Each file is named after the git commit short SHA it was built from (for example
 <hexdigest>  excalidraw-offline-v<version>-<sha>-linux-<arch>.tar.gz
 ```
 
-The release workflow on `main` appends a new file here when it publishes a prebuilt artifact. If no pin exists for the current checkout, `scripts/setup.sh` falls back to a local build.
+The release workflow on `main` commits a new file here (as a separate pin commit, made with `GITHUB_TOKEN`, so it does not start another run) after it publishes a prebuilt artifact. Because the pin commit becomes the new `HEAD`, `scripts/setup.sh` also accepts the pin of an earlier commit when nothing outside this directory changed between that commit and `HEAD`. If no usable pin exists for the current checkout, `scripts/setup.sh` falls back to a local build.

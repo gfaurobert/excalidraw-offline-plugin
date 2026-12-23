@@ -91,19 +91,6 @@ jobs:
             echo "short_sha=${SHORT_SHA}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Commit pinned prebuilt checksum
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          if git diff --quiet -- scripts/prebuilt/sha256; then
-            echo "Checksum pin unchanged."
-            exit 0
-          fi
-          git add scripts/prebuilt/sha256
-          git commit -m "chore: pin prebuilt checksum for ${{ steps.pkg.outputs.short_sha }}"
-          git push
-
       - name: Publish GitHub Release
         shell: bash
         env:
@@ -127,3 +114,23 @@ jobs:
               --title "Excalidraw Offline v${VERSION} (${SHORT_SHA})" \
               --notes "Prebuilt Arch Linux (x86_64) artifacts for Omarchy plugin gfaurobert.excalidraw-offline at commit ${SHORT_SHA}."
           fi
+
+      - name: Commit pinned prebuilt checksum
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git add scripts/prebuilt/sha256
+          if git diff --cached --quiet; then
+            echo "Checksum pin unchanged."
+            exit 0
+          fi
+          git commit -m "chore: pin prebuilt checksum for ${{ steps.pkg.outputs.short_sha }}"
+          # Pushes made with GITHUB_TOKEN do not trigger new workflow runs.
+          for attempt in 1 2 3; do
+            git push origin HEAD:main && exit 0
+            git pull --rebase origin main
+          done
+          exit 1
