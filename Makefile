@@ -1,7 +1,7 @@
 .PHONY: build test host frontend cli clean
 
 build: host frontend cli
-	chmod +x bin/excalidraw scripts/install.sh scripts/setup.sh scripts/cli-smoke.sh
+	chmod +x bin/excalidraw scripts/install.sh scripts/setup.sh scripts/launch.sh scripts/cli-smoke.sh
 	@scripts/setup.sh --write-stamp
 
 host:

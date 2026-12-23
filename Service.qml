@@ -572,9 +572,14 @@ Item {
 
     Process { id: notifyProc }
     Process { id: setupTerminalProc }
+    Process {
+        id: desktopEntryProc
+        command: [root.setupScript, "--install-desktop"]
+    }
 
     Component.onCompleted: {
         root.writeThemeFile()
         setupCheckProc.running = true
+        desktopEntryProc.running = true
     }
 }

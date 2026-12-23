@@ -65,6 +65,57 @@ is_ready() {
   return 0
 }
 
+install_desktop_entry() {
+  local apps_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/applications"
+  local icons_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/icons/hicolor/128x128/apps"
+  local mime_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/mime"
+  local desktop_file="${apps_dir}/omarchy-excalidraw.desktop"
+  local mime_file="${mime_dir}/packages/omarchy-excalidraw.xml"
+  local launcher="${ROOT}/scripts/launch.sh"
+
+  mkdir -p "${apps_dir}" "${icons_dir}" "${mime_dir}/packages"
+  chmod +x "${launcher}" 2>/dev/null || true
+
+  if [[ -f "${ROOT}/assets/icon.png" ]]; then
+    install -m 644 "${ROOT}/assets/icon.png" "${icons_dir}/omarchy-excalidraw.png"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+      gtk-update-icon-cache -f -t "${XDG_DATA_HOME:-${HOME}/.local/share}/icons/hicolor" >/dev/null 2>&1 || true
+    fi
+  fi
+
+  cat > "${desktop_file}" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Excalidraw Offline
+Comment=Offline Excalidraw drawings with live reload for Omarchy
+Exec=${launcher} %f
+Icon=omarchy-excalidraw
+Terminal=false
+Categories=Graphics;VectorGraphics;
+Keywords=draw;whiteboard;diagram;sketch;excalidraw;
+MimeType=application/vnd.excalidraw+json;
+StartupWMClass=omarchy-excalidraw
+DESKTOP
+
+  cat > "${mime_file}" <<'MIME'
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.excalidraw+json">
+    <comment>Excalidraw drawing</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.excalidraw"/>
+  </mime-type>
+</mime-info>
+MIME
+
+  if command -v update-mime-database >/dev/null 2>&1; then
+    update-mime-database "${mime_dir}" >/dev/null 2>&1 || true
+  fi
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "${apps_dir}" >/dev/null 2>&1 || true
+  fi
+}
+
 notify() {
   local title="$1"
   local body="$2"
@@ -85,6 +136,10 @@ while (( $# > 0 )); do
       ;;
     --write-stamp)
       MODE="write-stamp"
+      shift
+      ;;
+    --install-desktop)
+      MODE="install-desktop"
       shift
       ;;
     --launch-action)
@@ -113,6 +168,11 @@ fi
 
 if [[ "${MODE}" == "write-stamp" ]]; then
   write_stamp
+  exit 0
+fi
+
+if [[ "${MODE}" == "install-desktop" ]]; then
+  install_desktop_entry
   exit 0
 fi
 
@@ -290,7 +350,8 @@ if ! try_prebuilt_download; then
   build_locally
 fi
 
-chmod +x "${ROOT}/bin/excalidraw" "${ROOT}/scripts/install.sh" "${ROOT}/scripts/setup.sh" "${ROOT}/scripts/cli-smoke.sh" 2>/dev/null || true
+chmod +x "${ROOT}/bin/excalidraw" "${ROOT}/scripts/install.sh" "${ROOT}/scripts/setup.sh" "${ROOT}/scripts/launch.sh" "${ROOT}/scripts/cli-smoke.sh" 2>/dev/null || true
+install_desktop_entry
 write_stamp
 
 notify "Excalidraw Offline Ready" "Setup finished (${EXPECTED_STAMP}). Opening Excalidraw..."

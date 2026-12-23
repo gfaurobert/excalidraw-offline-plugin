@@ -19,6 +19,10 @@ if [[ "${1:-}" == "--dev" || "$ROOT" != "$DEST" ]]; then
   fi
 fi
 
+if [[ -x "$DEST/scripts/setup.sh" ]]; then
+  "$DEST/scripts/setup.sh" --install-desktop
+fi
+
 if command -v omarchy-shell >/dev/null 2>&1; then
   omarchy-shell shell rescanPlugins || true
 fi

@@ -35,13 +35,14 @@ Add and enable the plugin in one command:
 omarchy plugin add https://github.com/gfaurobert/excalidraw-offline-plugin.git --enable
 ```
 
-Then open it (for example with `Super+E` if bound below, or `omarchy-shell shell summon gregoire.excalidraw ''`).
+Then open **Excalidraw Offline** from your app launcher (`Super+Space`), via `Super+E` if bound below, or with `omarchy-shell shell summon gregoire.excalidraw ''`.
 
 On first launch — and automatically after `omarchy plugin update` — a floating terminal opens to finish setup:
 
 1. Installs `qt6-webengine` via `omarchy-pkg-add` if it is not already present (the rest of the runtime ships with Omarchy).
 2. Downloads the prebuilt x86_64 release tarball matching your installed commit, verifies its SHA-256 checksum, and opens Excalidraw Offline immediately.
 3. If no prebuilt release is available (or if local Qt6 libraries differ), it automatically falls back to building locally with `make build` and `pnpm` via `mise`.
+4. Registers the **Excalidraw Offline** app launcher entry (`~/.local/share/applications/omarchy-excalidraw.desktop`) and `.excalidraw` file association.
 
 Requires Omarchy (Arch Linux x86_64) with `omarchy-shell`, Hyprland, and Quickshell 0.3.2+.
 
