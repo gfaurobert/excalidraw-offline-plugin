@@ -79,6 +79,35 @@ o.bind("SUPER + ALT + E", "Excalidraw Offline", os.getenv("HOME") .. "/.config/o
 
 Hyprland picks the change up when you save the file (or run "hyprctl reload"). To bind a key that Omarchy already uses, unbind it first with `hl.unbind("SUPER + ALT + E")`.
 
+## Dependencies
+
+- **Omarchy** (Arch Linux, x86_64) with Hyprland and Quickshell 0.3.2+.
+- **qt6-webengine**: installed on first launch through `omarchy-pkg-add` if it is missing.
+- **Prebuilt release**: the first launch downloads the prebuilt app for your installed commit from this repo's GitHub releases and verifies its SHA-256 checksum. Needs `curl` and network access once; the app is fully offline after that.
+- **Local build fallback** (only if no prebuilt is available): `cmake`, `base-devel`, `qt6-base`, `qt6-declarative`, `qt6-webchannel`, `nodejs` and `pnpm` (via `mise`).
+- **Bundled**: Excalidraw, its fonts, and a pinned `@excalidraw/cli` (needs Node.js 22+ for the CLI only).
+
+Files written outside the plugin folder: the launcher entry (`~/.local/share/applications/omarchy-excalidraw.desktop`), its icon, a `.excalidraw` MIME type (`~/.local/share/mime/packages/omarchy-excalidraw.xml`), and your recent files and library in `~/.config/gfaurobert.excalidraw-offline`. The plugin sets no keybindings and does not edit your Hyprland or Omarchy configuration. The AI skill is only copied into an agent folder when you choose that in the app (see below).
+
+## Removal
+
+```bash
+omarchy plugin remove gfaurobert.excalidraw-offline
+```
+
+That disables the plugin and deletes its folder. To also clean up what the setup wrote outside it:
+
+```bash
+rm -f ~/.local/share/applications/omarchy-excalidraw.desktop \
+      ~/.local/share/icons/hicolor/128x128/apps/omarchy-excalidraw.png \
+      ~/.local/share/mime/packages/omarchy-excalidraw.xml
+update-desktop-database ~/.local/share/applications
+update-mime-database ~/.local/share/mime
+rm -rf ~/.config/gfaurobert.excalidraw-offline    # optional: recent files and library
+```
+
+Your drawings are never touched. If you installed the AI skill, delete the `excalidraw-sketching` folder from the agent skills folder(s) you chose. `qt6-webengine` is left installed because other packages may need it.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
