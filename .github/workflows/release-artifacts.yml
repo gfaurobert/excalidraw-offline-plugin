@@ -46,7 +46,7 @@ jobs:
           pnpm install --frozen-lockfile
           rm -rf runtime
           mkdir -p runtime
-          cp -aL node_modules runtime/node_modules
+          cp -rL --no-preserve=links node_modules runtime/node_modules
           if find runtime -type l | grep -q .; then
             echo "cli/runtime contains symlinks" >&2
             exit 1
@@ -74,10 +74,11 @@ jobs:
           fi
 
           mkdir -p /tmp/release-out
-          tar -czf "/tmp/release-out/${ASSET}" \
+          tar --hard-dereference -czf "/tmp/release-out/${ASSET}" \
             host/build/omarchy-excalidraw \
             frontend/dist \
             cli/runtime
+          bash -euo pipefail -c 'source scripts/setup.sh; validate_tar_archive "$1"' _ "/tmp/release-out/${ASSET}"
 
           (cd /tmp/release-out && sha256sum "${ASSET}" > "${ASSET}.sha256")
           mkdir -p scripts/prebuilt/sha256
