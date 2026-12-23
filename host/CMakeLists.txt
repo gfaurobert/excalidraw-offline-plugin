@@ -13,11 +13,13 @@ set(EXOFF_CORE_SOURCES
   src/scene_io.cpp
   src/recent_store.cpp
   src/theme_apply.cpp
+  src/file_watch.cpp
+  src/control_socket.cpp
 )
 
 add_library(exoff_core STATIC ${EXOFF_CORE_SOURCES})
 target_include_directories(exoff_core PUBLIC src)
-target_link_libraries(exoff_core PUBLIC Qt6::Core)
+target_link_libraries(exoff_core PUBLIC Qt6::Core Qt6::Network)
 
 set(TEST_FIXTURE_DIR "${CMAKE_SOURCE_DIR}/../tests/fixtures")
 
@@ -34,13 +36,13 @@ exoff_add_test(test_own_write)
 exoff_add_test(test_recent_migration)
 exoff_add_test(test_path_confine)
 exoff_add_test(test_theme_apply)
+exoff_add_test(test_file_watch)
+exoff_add_test(test_control_socket)
 
 qt_add_executable(omarchy-excalidraw
   src/main.cpp
   src/scheme_handler.cpp
   src/bridge.cpp
-  src/file_watch.cpp
-  src/control_socket.cpp
 )
 target_include_directories(omarchy-excalidraw PRIVATE src)
 target_link_libraries(omarchy-excalidraw PRIVATE

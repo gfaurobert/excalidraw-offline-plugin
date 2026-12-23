@@ -81,12 +81,35 @@ Item {
         return null
     }
 
+    function findSessionBySocket(socketPath) {
+        for (var i = 0; i < root.sessions.length; i++) {
+            if (root.sessions[i].socketPath === socketPath) return root.sessions[i]
+        }
+        return null
+    }
+
+    function attachExistingHost(socketPath) {
+        if (!socketPath || root.findSessionBySocket(socketPath)) return null
+        var session = sessionComponent.createObject(root, {
+            managed: false,
+            mapKey: "",
+            kind: "",
+            requestedPath: "",
+            documentPath: "",
+            socketPath: socketPath
+        })
+        root.sessions = root.sessions.concat([session])
+        session.attach()
+        return session
+    }
+
     function spawnHost(args, mapKey, kind, requestedPath) {
         if (!root.fileReadable(root.hostBinary)) {
             root.logError("host binary missing; run make build: " + root.hostBinary)
             return null
         }
         var session = sessionComponent.createObject(root, {
+            managed: true,
             mapKey: mapKey,
             kind: kind,
             requestedPath: requestedPath || "",
@@ -100,7 +123,7 @@ Item {
 
     function focusKey(key) {
         var session = findSessionByKey(key)
-        if (session) session.focus()
+        if (session) session.focusWindow()
     }
 
     function openStart() {
@@ -184,6 +207,22 @@ Item {
         id: runtimeMkdir
         command: ["mkdir", "-p", root.runtimeDir]
         running: true
+        onExited: discoverProc.running = true
+    }
+
+    Process {
+        id: discoverProc
+        command: ['sh', '-c', 'for s in "$1"/host-*.sock; do [ -S "$s" ] && echo "$s"; done', '_', root.runtimeDir]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var lines = text.split("
+")
+                for (var i = 0; i < lines.length; i++) {
+                    var sockPath = lines[i].trim()
+                    if (sockPath) root.attachExistingHost(sockPath)
+                }
+            }
+        }
     }
 
     FileView {
@@ -248,6 +287,9 @@ Item {
 
     component HostSession: Item {
         id: session
+        property bool managed: true
+        property bool everConnected: false
+        property int attachTries: 0
         property string mapKey
         property string kind
         property string requestedPath: ""
@@ -257,8 +299,13 @@ Item {
         property string socketPath: ""
         property int focusTries: 0
 
+        function attach() {
+            session.attachTries = 0
+            sock.connected = true
+        }
+
         function start() {
-            session.socketPath = root.runtimeDir + "/host-" + root.nextSessionId + ".sock"
+            session.socketPath = root.runtimeDir + "/host-" + Date.now() + "-" + root.nextSessionId + ".sock"
             root.nextSessionId += 1
             var args = [root.hostBinary]
             for (var i = 0; i < session.commandArgs.length; i++) {
@@ -283,7 +330,11 @@ Item {
             return true
         }
 
-        function focus() {
+        function focusWindow() {
+            if (session.pid > 0) {
+                focusProc.command = ["hyprctl", "dispatch", "focuswindow", "pid:" + session.pid]
+                focusProc.running = true
+            }
             session.focusTries = 0
             focusTimer.restart()
         }
@@ -317,6 +368,7 @@ Item {
         }
 
         Process { id: cleanupSock }
+        Process { id: focusProc }
 
         Socket {
             id: sock
@@ -366,7 +418,15 @@ Item {
                 }
             }
             onConnectedChanged: {
-                if (sock.connected && session.focusTries > 0) session.sendCommand({ cmd: "focus" })
+                if (sock.connected) {
+                    session.everConnected = true
+                    session.attachTries = 0
+                    if (session.focusTries > 0) session.sendCommand({ cmd: "focus" })
+                } else if (!session.managed && session.everConnected) {
+                    if (session.pid > 0) root.windowMap = WindowMap.removePid(root.windowMap, session.pid)
+                    root.sessions = root.sessions.filter(function(item) { return item !== session })
+                    session.destroy()
+                }
             }
         }
 
@@ -375,7 +435,20 @@ Item {
             repeat: true
             running: true
             onTriggered: {
-                if (!sock.connected) sock.connected = true
+                if (!sock.connected) {
+                    if (!session.managed) {
+                        session.attachTries += 1
+                        if (session.attachTries >= 5) {
+                            stop()
+                            cleanupSock.command = ["rm", "-f", session.socketPath]
+                            cleanupSock.running = true
+                            root.sessions = root.sessions.filter(function(item) { return item !== session })
+                            session.destroy()
+                            return
+                        }
+                    }
+                    sock.connected = true
+                }
             }
         }
 

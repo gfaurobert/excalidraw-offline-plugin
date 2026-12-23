@@ -9,6 +9,16 @@ ControlSocket::ControlSocket(QObject *parent) : QObject(parent) {
   connect(&server_, &QLocalServer::newConnection, this, &ControlSocket::onNewConnection);
 }
 
+ControlSocket::~ControlSocket() {
+  if (client_) {
+    client_->disconnect(this);
+    client_->close();
+    client_ = nullptr;
+  }
+  server_.close();
+  if (!path_.isEmpty()) QFile::remove(path_);
+}
+
 bool ControlSocket::listen(const QString &path) {
   path_ = path;
   QFile::remove(path);
@@ -19,12 +29,21 @@ bool ControlSocket::listen(const QString &path) {
 
 void ControlSocket::onNewConnection() {
   if (client_) {
-    client_->disconnectFromServer();
+    client_->disconnect(this);
+    client_->close();
     client_->deleteLater();
+    client_ = nullptr;
   }
-  client_ = server_.nextPendingConnection();
+  QLocalSocket *next = server_.nextPendingConnection();
+  if (!next) return;
+  client_ = next;
   buffer_.clear();
-  connect(client_, &QLocalSocket::readyRead, this, &ControlSocket::onReadyRead);
+  connect(next, &QLocalSocket::readyRead, this, &ControlSocket::onReadyRead);
+  connect(next, &QLocalSocket::disconnected, this, [this, next]() {
+    if (client_ == next) client_ = nullptr;
+    next->deleteLater();
+  });
+  emit clientConnected();
 }
 
 void ControlSocket::onReadyRead() {

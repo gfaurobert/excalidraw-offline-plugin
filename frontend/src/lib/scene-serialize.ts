@@ -80,13 +80,19 @@ export function serializeScene(scene: SceneInput): string {
   });
 }
 
+const PERSISTED_APP_STATE_KEYS = [
+  "viewBackgroundColor",
+  "gridSize",
+  "gridStep",
+  "gridModeEnabled",
+] as const;
+
 export function dirtySceneKey(scene: SceneInput): string {
-  const appState = { ...scene.appState };
-  delete appState.collaborators;
-  delete appState.searchMatches;
-  delete appState.theme;
-  delete appState.scrollX;
-  delete appState.scrollY;
-  delete appState.zoom;
+  const appState: Record<string, unknown> = {};
+  for (const key of PERSISTED_APP_STATE_KEYS) {
+    if (scene.appState[key] !== undefined) {
+      appState[key] = scene.appState[key];
+    }
+  }
   return serializeScene({ ...scene, appState });
 }

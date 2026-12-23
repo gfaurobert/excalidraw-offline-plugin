@@ -9,15 +9,21 @@ class FileWatch : public QObject {
 public:
   explicit FileWatch(QObject *parent = nullptr);
   void watchDocument(const QString &path);
+  void reattach();
   void clear();
   QString documentPath() const { return documentPath_; }
+
+  void setLastWrittenSha256(const QString &sha256) {
+    lastWrittenSha256_ = sha256;
+    lastNotifiedSha256_ = sha256;
+  }
+  QString lastWrittenSha256() const { return lastWrittenSha256_; }
 
 signals:
   void fileChanged(const QString &path, const QString &sha256);
   void assetChanged(const QString &path);
 
 private:
-  void reattach();
   void onFsEvent(const QString &path);
   void decide();
 
@@ -25,9 +31,9 @@ private:
   QTimer coalesce_;
   QString documentPath_;
   QString lastWrittenSha256_;
+  QString lastNotifiedSha256_;
   QString pendingPath_;
-
-public:
-  void setLastWrittenSha256(const QString &sha256) { lastWrittenSha256_ = sha256; }
-  QString lastWrittenSha256() const { return lastWrittenSha256_; }
+  quint64 watchedInode_ = 0;
+  quint64 watchedDev_ = 0;
+  int emptyRetries_ = 0;
 };

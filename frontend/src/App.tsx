@@ -19,6 +19,7 @@ import {
   confirmUnsaved,
   connectBridge,
   listRecent,
+  log,
   onAssetChanged,
   onControlCommand,
   onFileChanged,
@@ -68,8 +69,14 @@ export default function App() {
   const conflictOpenRef = useRef(false);
   const conflictPausedRef = useRef(false);
   const viewportRef = useRef<{ scrollX: number; scrollY: number; zoom: AppState["zoom"] } | null>(null);
+  const modeRef = useRef<AppMode>("start");
+  const justMountedRef = useRef(false);
 
   const [mode, setMode] = useState<AppMode>("start");
+  const updateMode = useCallback((next: AppMode) => {
+    modeRef.current = next;
+    setMode(next);
+  }, []);
   const [recent, setRecent] = useState<{ path: string; label: string }[]>([]);
   const [status, setStatus] = useState("");
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("Synced");
@@ -98,6 +105,13 @@ export default function App() {
     dirtyRef.current = next;
     setDirty(next);
   };
+
+  const clearAutosaveTimer = useCallback(() => {
+    if (autosaveTimer.current !== null) {
+      window.clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+  }, []);
 
   const scheduleAutosave = useCallback(() => {
     if (autosaveTimer.current !== null) window.clearTimeout(autosaveTimer.current);
@@ -130,22 +144,24 @@ export default function App() {
     }, AUTOSAVE_MS);
   }, []);
 
-  const mountScene = (doc: { path: string; elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles }, scrollToContent: boolean) => {
+  const mountScene = useCallback((doc: { path: string; elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles }, scrollToContent: boolean) => {
+    clearAutosaveTimer();
     const cleanAppState = sanitizeLoadedAppState(doc.appState as Record<string, unknown>) as Partial<AppState>;
+    const mountedAppState: Partial<AppState> =
+      !scrollToContent && viewportRef.current
+        ? { ...cleanAppState, ...viewportRef.current }
+        : cleanAppState;
     pathRef.current = doc.path;
-    sceneRef.current = { elements: doc.elements, appState: cleanAppState as Record<string, unknown>, files: doc.files };
+    sceneRef.current = { elements: doc.elements, appState: mountedAppState as Record<string, unknown>, files: doc.files };
     savedSceneKeyRef.current = dirtySceneKey(sceneRef.current);
+    justMountedRef.current = true;
     markDirty(false);
-    setInitialData((current) => ({ elements: doc.elements, appState: cleanAppState, files: doc.files, libraryItems: current.libraryItems, scrollToContent }));
+    setInitialData((current) => ({ elements: doc.elements, appState: mountedAppState, files: doc.files, libraryItems: current.libraryItems, scrollToContent }));
     setDocKey((key) => key + 1);
-    setMode("canvas");
+    updateMode("canvas");
     setPathLabel(basename(doc.path));
     void setWindowTitle(`Excalidraw Offline — ${doc.path}`);
-    void setDocumentPath(doc.path);
-    if (!scrollToContent && viewportRef.current && apiRef.current) {
-      apiRef.current.updateScene({ appState: viewportRef.current });
-    }
-  };
+  }, [clearAutosaveTimer, updateMode]);
 
   const openPath = useCallback(async (path: string, initial: boolean) => {
     try {
@@ -157,15 +173,16 @@ export default function App() {
       setSyncStatus("Parse error");
       setStatus(String(error));
       if (initial) {
-        setMode("start");
+        updateMode("start");
         pathRef.current = null;
       }
     }
-  }, [refreshRecent]);
+  }, [mountScene, refreshRecent, updateMode]);
 
   const reloadFromDisk = useCallback(async (preserveViewport: boolean) => {
     const path = pathRef.current;
     if (!path) return;
+    clearAutosaveTimer();
     reloadingRef.current = true;
     setSyncStatus("Reloading");
     if (preserveViewport && apiRef.current) {
@@ -175,23 +192,21 @@ export default function App() {
     try {
       const doc = await readScene(path) as unknown as { path: string; elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles };
       mountScene(doc, false);
-      if (preserveViewport && viewportRef.current) {
-        apiRef.current?.updateScene({ appState: viewportRef.current });
-      }
       setSyncStatus("Synced");
       conflictOpenRef.current = false;
       conflictPausedRef.current = false;
       setConflictOpen(false);
+      void log("info", `reloaded ${path} (${doc.elements.length} elements)`);
     } catch (error) {
       setSyncStatus("Parse error");
       setStatus(String(error));
     } finally {
       reloadingRef.current = false;
     }
-  }, []);
+  }, [clearAutosaveTimer, mountScene]);
 
   const requestReload = useCallback(async () => {
-    const plan = planReload({ mode, path: pathRef.current, dirty: dirtyRef.current });
+    const plan = planReload({ mode: modeRef.current, path: pathRef.current, dirty: dirtyRef.current });
     if (plan.kind === "noop") return;
     if (plan.kind === "prompt_conflict") {
       conflictOpenRef.current = true;
@@ -200,7 +215,7 @@ export default function App() {
       return;
     }
     await reloadFromDisk(true);
-  }, [mode, reloadFromDisk]);
+  }, [reloadFromDisk]);
 
   const saveCurrent = useCallback(async (forcePicker: boolean) => {
     let path = pathRef.current;
@@ -264,13 +279,13 @@ export default function App() {
         if (command.cmd === "open" && !command.path && command.untitled) {
           pathRef.current = null;
           markDirty(false);
-          setMode("canvas");
+          updateMode("canvas");
           setPathLabel("Untitled");
           void beginUntitled();
         } else if (command.cmd === "open" && !command.path) {
           pathRef.current = null;
           markDirty(false);
-          setMode("start");
+          updateMode("start");
           void setDocumentPath("");
           void refreshRecent();
         }
@@ -282,14 +297,14 @@ export default function App() {
       const launch = window.__EXOFF_LAUNCH__;
       if (launch?.file) await openPath(launch.file, true);
       else if (launch?.isNew) {
-        setMode("canvas");
+        updateMode("canvas");
         pathRef.current = null;
         setPathLabel("Untitled");
         void setWindowTitle("Excalidraw Offline — Untitled");
       }
       await ready();
     })();
-  }, [openPath, refreshRecent, reloadFromDisk, requestReload]);
+  }, [openPath, refreshRecent, reloadFromDisk, requestReload, updateMode]);
 
   const activeTheme = resolveExcalidrawTheme(theme, canvasThemeOverride);
 
@@ -302,7 +317,7 @@ export default function App() {
       if (!ok) return;
       pathRef.current = null;
       markDirty(false);
-      setMode("canvas");
+      updateMode("canvas");
       setPathLabel("Untitled");
       void beginUntitled();
     });
@@ -323,7 +338,7 @@ export default function App() {
       if (!ok) return;
       pathRef.current = null;
       markDirty(false);
-      setMode("start");
+      updateMode("start");
       void setDocumentPath("");
       void refreshRecent();
     });
@@ -349,7 +364,7 @@ export default function App() {
     ];
     if (mode === "canvas") {
       base.push(
-        { id: "reload", label: "Reload from Disk", shortcut: "Ctrl+R", keywords: ["refresh", "sync"], run: () => void requestReload() },
+        { id: "reload", label: "Reload from Disk", shortcut: "Ctrl+R", keywords: ["refresh", "sync"], run: () => { if (modeRef.current === "canvas" && pathRef.current) void reloadFromDisk(true); } },
         { id: "save", label: "Save", shortcut: "Ctrl+S", keywords: ["write"], run: () => void saveCurrent(false) },
         { id: "save-as", label: "Save As…", shortcut: "Ctrl+Shift+S", keywords: ["copy", "rename"], run: () => void saveCurrent(true) },
         {
@@ -368,7 +383,7 @@ export default function App() {
       { id: "quit", label: "Close Window", shortcut: "Ctrl+Q", keywords: ["exit", "quit"], run: runCloseWindow },
     );
     return base;
-  }, [activeTheme, mode, requestReload, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
+  }, [activeTheme, mode, reloadFromDisk, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -380,14 +395,14 @@ export default function App() {
       if (key === "o") { event.preventDefault(); runOpen(); }
       if (key === "s" && event.shiftKey) { event.preventDefault(); void saveCurrent(true); }
       else if (key === "s") { event.preventDefault(); void saveCurrent(false); }
-      if (key === "r") { event.preventDefault(); void requestReload(); }
+      if (key === "r") { event.preventDefault(); if (modeRef.current === "canvas" && pathRef.current) void reloadFromDisk(true); }
       if (key === "w") { event.preventDefault(); runBackToStart(); }
       if (key === "q") { event.preventDefault(); runCloseWindow(); }
       if (key === "e" && event.shiftKey) { event.preventDefault(); apiRef.current?.updateScene({ appState: { openDialog: { name: "imageExport" } } }); }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [requestReload, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
+  }, [reloadFromDisk, runBackToStart, runCloseWindow, runNew, runOpen, saveCurrent, toggleTheme]);
 
   useEffect(() => {
     installExportDownloadHook({
@@ -417,7 +432,7 @@ export default function App() {
         <StartScreen
         recent={recent}
         status={status}
-        onNew={() => { setMode("canvas"); pathRef.current = null; setPathLabel("Untitled"); void beginUntitled(); }}
+        onNew={() => { updateMode("canvas"); pathRef.current = null; setPathLabel("Untitled"); void beginUntitled(); }}
         onOpen={() => { void pickOpen().then((picked) => { if (typeof picked.path === "string") void openPath(picked.path, true); }); }}
         onOpenRecent={(path) => {
           void openPath(path, true).then(async () => {
@@ -459,9 +474,16 @@ export default function App() {
           initialData={initialData}
           theme={activeTheme}
           onChange={(elements, appState, files) => {
+            if (reloadingRef.current) return;
             const next = { elements: [...elements], appState: appState as unknown as Record<string, unknown>, files };
             sceneRef.current = next;
             const key = dirtySceneKey(next);
+            if (justMountedRef.current) {
+              justMountedRef.current = false;
+              savedSceneKeyRef.current = key;
+              markDirty(false);
+              return;
+            }
             if (key === savedSceneKeyRef.current) {
               markDirty(false);
               return;

@@ -44,3 +44,34 @@ it("sanitizeLoadedAppState strips searchMatches array and ephemeral UI keys", ()
   expect(cleaned.viewBackgroundColor).toBe("#ffffff");
   expect(cleaned.zoom).toEqual({ value: 1 });
 });
+
+it("dirtySceneKey ignores ephemeral Excalidraw UI and layout appState keys", () => {
+  const raw = {
+    elements: [{ id: "a", isDeleted: false }],
+    appState: { viewBackgroundColor: "#ffffff", gridSize: 20 },
+    files: {},
+  };
+  const hydrated = {
+    ...raw,
+    appState: {
+      ...raw.appState,
+      width: 1280,
+      height: 800,
+      offsetLeft: 0,
+      offsetTop: 32,
+      selectedElementIds: { a: true },
+      hoveredElementIds: {},
+      activeTool: { type: "selection" },
+      cursorButton: "up",
+      currentItemStrokeColor: "#1e1e1e",
+      viewModeEnabled: false,
+    },
+  };
+  expect(dirtySceneKey(raw)).toBe(dirtySceneKey(hydrated));
+
+  const editedBg = {
+    ...hydrated,
+    appState: { ...hydrated.appState, viewBackgroundColor: "#000000" },
+  };
+  expect(dirtySceneKey(editedBg)).not.toBe(dirtySceneKey(hydrated));
+});

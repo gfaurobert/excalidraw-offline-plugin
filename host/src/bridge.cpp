@@ -21,6 +21,7 @@ ExoffBridge::ExoffBridge(SchemeHandler *scheme, FileWatch *watch, ThemeApply *th
     : QObject(parent), scheme_(scheme), watch_(watch), theme_(theme), socket_(socket) {
   connect(theme_, &ThemeApply::themeJsonChanged, this, [this]() { emit themeChanged(theme_->themeJson()); });
   connect(watch_, &FileWatch::fileChanged, this, [this](const QString &path, const QString &sha256) {
+    QTextStream(stderr) << "exoff: fileChanged " << path << " " << sha256.left(12) << Qt::endl;
     QJsonObject payload;
     payload.insert("path", path);
     payload.insert("sha256", sha256);
@@ -31,6 +32,7 @@ ExoffBridge::ExoffBridge(SchemeHandler *scheme, FileWatch *watch, ThemeApply *th
     payload.insert("path", path);
     emit assetChanged(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
   });
+  connect(socket_, &ControlSocket::clientConnected, this, &ExoffBridge::emitReady);
   connect(socket_, &ControlSocket::commandReceived, this, &ExoffBridge::handleControlCommand);
 }
 
@@ -59,6 +61,10 @@ QString ExoffBridge::currentKind() const {
 }
 
 void ExoffBridge::applyDocumentPath(const QString &path) {
+  if (!path.isEmpty() && path == currentPath_) {
+    watch_->reattach();
+    return;
+  }
   currentPath_ = path;
   if (path.isEmpty()) {
     watch_->clear();
@@ -349,6 +355,10 @@ void ExoffBridge::handleControlCommand(const QJsonObject &command) {
   }
   if (cmd == "theme") {
     reloadTheme();
+    return;
+  }
+  if (cmd == "state") {
+    emitReady();
     return;
   }
   if (cmd == "close") {
