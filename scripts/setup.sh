@@ -225,11 +225,11 @@ echo "==> Setting up Excalidraw Offline (${EXPECTED_STAMP})"
 
 if ! has_qt_webengine; then
   echo "==> Installing runtime dependency: qt6-webengine"
-  if command -v omarchy-pkg-add >/dev/null 2>&1; then
-    omarchy-pkg-add qt6-webengine
-  else
-    sudo pacman -S --noconfirm --needed qt6-webengine
+  if ! command -v omarchy-pkg-add >/dev/null 2>&1; then
+    echo "Error: omarchy-pkg-add not found; install qt6-webengine with your package manager and run this again." >&2
+    exit 1
   fi
+  omarchy-pkg-add qt6-webengine
 fi
 
 try_prebuilt_download() {

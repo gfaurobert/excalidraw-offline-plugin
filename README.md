@@ -51,7 +51,7 @@ Requires Omarchy (Arch Linux x86_64) with `omarchy-shell`, Hyprland, and Quicksh
 If you prefer to build from source yourself (or set `EXOFF_FORCE_LOCAL_BUILD=1`):
 
 ```bash
-sudo pacman -S --needed qt6-webengine
+omarchy-pkg-add qt6-webengine
 mise use -g pnpm
 cd ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 scripts/install.sh          # builds the Qt host, frontend, and bundled CLI
