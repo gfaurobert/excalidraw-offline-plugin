@@ -7,6 +7,7 @@
 #include <QTemporaryDir>
 
 #include "control_socket.h"
+#include "exoff_limits.h"
 
 class TestControlSocket : public QObject {
   Q_OBJECT
@@ -61,6 +62,23 @@ private slots:
 
     // Socket file must be cleaned up when ControlSocket is destroyed
     QVERIFY(!QFileInfo::exists(sockPath));
+  }
+
+  void disconnectsWhenInputBufferExceedsLimit() {
+    QTemporaryDir dir;
+    const QString sockPath = dir.filePath("host-limit.sock");
+    ControlSocket server;
+    QVERIFY(server.listen(sockPath));
+
+    QLocalSocket client;
+    client.connectToServer(sockPath);
+    QVERIFY(client.waitForConnected(1000));
+
+    QSignalSpy disconnectedSpy(&client, &QLocalSocket::disconnected);
+    const qint64 payload = exoff::kMaxControlSocketBufferBytes + 1;
+    client.write(QByteArray(static_cast<int>(payload), 'x'));
+    client.flush();
+    QVERIFY(disconnectedSpy.wait(5000));
   }
 };
 

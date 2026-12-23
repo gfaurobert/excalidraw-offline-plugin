@@ -1,5 +1,7 @@
 #include "control_socket.h"
 
+#include "exoff_limits.h"
+
 #include <QFile>
 #include <QFileDevice>
 #include <QJsonDocument>
@@ -49,6 +51,11 @@ void ControlSocket::onNewConnection() {
 void ControlSocket::onReadyRead() {
   if (!client_) return;
   buffer_.append(client_->readAll());
+  if (buffer_.size() > exoff::kMaxControlSocketBufferBytes) {
+    buffer_.clear();
+    client_->abort();
+    return;
+  }
   while (true) {
     const int nl = buffer_.indexOf('\n');
     if (nl < 0) break;

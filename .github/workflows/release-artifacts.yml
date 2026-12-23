@@ -80,6 +80,8 @@ jobs:
             cli/runtime
 
           (cd /tmp/release-out && sha256sum "${ASSET}" > "${ASSET}.sha256")
+          mkdir -p scripts/prebuilt/sha256
+          cp "/tmp/release-out/${ASSET}.sha256" "scripts/prebuilt/sha256/${SHORT_SHA}.sha256"
           ls -lh /tmp/release-out
 
           {
@@ -88,6 +90,19 @@ jobs:
             echo "version=${VERSION}"
             echo "short_sha=${SHORT_SHA}"
           } >> "$GITHUB_OUTPUT"
+
+      - name: Commit pinned prebuilt checksum
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          if git diff --quiet -- scripts/prebuilt/sha256; then
+            echo "Checksum pin unchanged."
+            exit 0
+          fi
+          git add scripts/prebuilt/sha256
+          git commit -m "chore: pin prebuilt checksum for ${{ steps.pkg.outputs.short_sha }}"
+          git push
 
       - name: Publish GitHub Release
         shell: bash

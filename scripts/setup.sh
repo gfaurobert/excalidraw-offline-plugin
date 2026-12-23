@@ -232,6 +232,57 @@ if ! has_qt_webengine; then
   omarchy-pkg-add qt6-webengine
 fi
 
+PREBUILT_MAX_ARCHIVE_BYTES="${PREBUILT_MAX_ARCHIVE_BYTES:-536870912}"
+PREBUILT_MAX_EXPANDED_BYTES="${PREBUILT_MAX_EXPANDED_BYTES:-1073741824}"
+
+read_pinned_prebuilt_checksum() {
+  local asset="$1" checksum_file="$2"
+  [[ -f "${checksum_file}" ]] || return 1
+  local line expected name
+  line="$(head -n1 "${checksum_file}")"
+  expected="${line%% *}"
+  name="${line#* }"
+  name="${name# }"
+  [[ "${name}" == "${asset}" ]] || return 1
+  [[ "${expected}" =~ ^[0-9a-fA-F]{64}$ ]] || return 1
+  printf '%s' "${expected}"
+}
+
+validate_tar_archive_paths() {
+  local archive="$1"
+  local entry
+  while IFS= read -r entry; do
+    [[ -n "${entry}" ]] || continue
+    [[ "${entry}" != /* ]] || { echo "==> Tarball contains absolute path: ${entry}" >&2; return 1; }
+    [[ "${entry}" != *"../"* && "${entry}" != "../"* && "${entry}" != *"/../"* ]] || {
+      echo "==> Tarball contains parent traversal: ${entry}" >&2
+      return 1
+    }
+  done < <(tar -tzf "${archive}")
+}
+
+safe_extract_prebuilt_tar() {
+  local archive="$1" dest="$2"
+  local size expanded
+  size="$(stat -c%s "${archive}" 2>/dev/null || stat -f%z "${archive}")"
+  if (( size > PREBUILT_MAX_ARCHIVE_BYTES )); then
+    echo "==> Prebuilt archive exceeds size limit (${size} bytes)." >&2
+    return 1
+  fi
+  validate_tar_archive_paths "${archive}" || return 1
+  mkdir -p "${dest}"
+  tar -xzf "${archive}" -C "${dest}" --no-same-owner --no-same-permissions --warning=no-timestamp
+  expanded="$(du -sb "${dest}" | awk '{print $1}')"
+  if (( expanded > PREBUILT_MAX_EXPANDED_BYTES )); then
+    echo "==> Extracted prebuilt artifacts exceed size limit (${expanded} bytes)." >&2
+    return 1
+  fi
+  if find "${dest}" -type l | grep -q .; then
+    echo "==> Prebuilt tarball contains symlinks; refusing." >&2
+    return 1
+  fi
+}
+
 try_prebuilt_download() {
   [[ "${EXOFF_FORCE_LOCAL_BUILD:-0}" != "1" ]] || {
     echo "==> EXOFF_FORCE_LOCAL_BUILD=1 set; skipping prebuilt download."
@@ -246,11 +297,18 @@ try_prebuilt_download() {
     return 1
   }
 
-  local slug asset tag url tmpdir stage token
+  local slug asset tag url tmpdir stage token expected_hash checksum_file curl_cfg
   slug="$(read_repo_slug)"
   asset="excalidraw-offline-v${VERSION}-${COMMIT}-linux-${ARCH}.tar.gz"
   tag="prebuilt-${COMMIT}"
   url="https://github.com/${slug}/releases/download/${tag}"
+  checksum_file="${ROOT}/scripts/prebuilt/sha256/${COMMIT}.sha256"
+  expected_hash="$(read_pinned_prebuilt_checksum "${asset}" "${checksum_file}")" || {
+    echo "==> No pinned checksum in repo for commit ${COMMIT}; falling back to local build."
+    echo "==> (Expected ${checksum_file})"
+    return 1
+  }
+
   tmpdir="$(mktemp -d)"
   trap 'rm -rf "${tmpdir:-}"' RETURN
 
@@ -260,19 +318,28 @@ try_prebuilt_download() {
   token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
   if command -v curl >/dev/null 2>&1; then
     local curl_args=(-fsSL --connect-timeout 10 --max-time 120)
+    curl_cfg=""
     if [[ -n "${token}" ]]; then
-      curl_args+=(-H "Authorization: Bearer ${token}")
+      curl_cfg="${tmpdir}/curl-auth.conf"
+      printf 'header = "Authorization: Bearer %s"\n' "${token}" > "${curl_cfg}"
+      chmod 600 "${curl_cfg}"
+      curl_args+=(-K "${curl_cfg}")
     fi
-    if curl "${curl_args[@]}" "${url}/${asset}" -o "${tmpdir}/${asset}" 2>/dev/null \
-      && curl "${curl_args[@]}" "${url}/${asset}.sha256" -o "${tmpdir}/${asset}.sha256" 2>/dev/null; then
+    if curl "${curl_args[@]}" "${url}/${asset}" -o "${tmpdir}/${asset}" 2>/dev/null; then
       downloaded=1
     fi
   fi
 
-  if (( ! downloaded )) && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+  if (( ! downloaded )) && command -v gh >/dev/null 2>&1; then
     echo "==> Public download unavailable; trying authenticated gh release download..."
-    if gh release download "${tag}" -R "${slug}" \
-      -p "${asset}" -p "${asset}.sha256" \
+    if [[ -n "${token}" ]]; then
+      if GH_TOKEN="${token}" GITHUB_TOKEN="${token}" gh release download "${tag}" -R "${slug}" \
+        -p "${asset}" \
+        -D "${tmpdir}" --clobber >/dev/null 2>&1; then
+        downloaded=1
+      fi
+    elif gh auth status >/dev/null 2>&1 && gh release download "${tag}" -R "${slug}" \
+      -p "${asset}" \
       -D "${tmpdir}" --clobber >/dev/null 2>&1; then
       downloaded=1
     fi
@@ -283,19 +350,20 @@ try_prebuilt_download() {
     return 1
   fi
 
-  echo "==> Verifying SHA-256 checksum..."
-  if ! (cd "${tmpdir}" && sha256sum -c "${asset}.sha256"); then
-    echo "==> Checksum verification failed; falling back to local build." >&2
+  echo "==> Verifying SHA-256 checksum (pinned in repo)..."
+  local actual_hash
+  actual_hash="$(sha256sum "${tmpdir}/${asset}" | awk '{print $1}')"
+  if [[ "${actual_hash}" != "${expected_hash}" ]]; then
+    echo "==> Checksum mismatch; falling back to local build." >&2
+    echo "==> expected ${expected_hash}" >&2
+    echo "==> actual   ${actual_hash}" >&2
     return 1
   fi
 
   stage="${tmpdir}/extract"
-  mkdir -p "${stage}"
   echo "==> Extracting prebuilt artifacts..."
-  tar -xzf "${tmpdir}/${asset}" -C "${stage}"
-
-  if find "${stage}" -type l | grep -q .; then
-    echo "==> Prebuilt tarball contains symlinks; refusing and falling back to local build." >&2
+  if ! safe_extract_prebuilt_tar "${tmpdir}/${asset}" "${stage}"; then
+    echo "==> Refusing unsafe prebuilt archive; falling back to local build." >&2
     return 1
   fi
 

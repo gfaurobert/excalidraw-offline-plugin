@@ -274,21 +274,37 @@ static bool copyDirRecursive(const QString &srcDir, const QString &dstDir, QStri
     if (error) *error = "bundled skill folder not found: " + srcDir;
     return false;
   }
+  if (QFileInfo(dstDir).isSymLink()) {
+    if (error) *error = "refusing to install into a symlink";
+    return false;
+  }
   if (!QDir().mkpath(dstDir)) {
     if (error) *error = "cannot create directory: " + dstDir;
     return false;
   }
+  const QString dstBase = QFileInfo(dstDir).canonicalFilePath().isEmpty()
+                              ? QFileInfo(dstDir).absoluteFilePath()
+                              : QFileInfo(dstDir).canonicalFilePath();
   QDirIterator it(srcDir, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
   while (it.hasNext()) {
     it.next();
     const QString relPath = src.relativeFilePath(it.filePath());
-    const QString targetPath = QDir(dstDir).filePath(relPath);
+    QString targetPath;
+    QString confineError;
+    if (!exoff::confinePath(dstBase, relPath, &targetPath, &confineError)) {
+      if (error) *error = confineError;
+      return false;
+    }
     if (it.fileInfo().isDir()) {
       if (!QDir().mkpath(targetPath)) {
         if (error) *error = "cannot create directory: " + targetPath;
         return false;
       }
     } else {
+      if (QFileInfo(targetPath).isSymLink()) {
+        if (error) *error = "refusing to overwrite symlink: " + targetPath;
+        return false;
+      }
       QDir().mkpath(QFileInfo(targetPath).absolutePath());
       if (QFile::exists(targetPath) && !QFile::remove(targetPath)) {
         if (error) *error = "cannot overwrite: " + targetPath;
@@ -336,6 +352,9 @@ QString ExoffBridge::installSkill(const QString &targetsJson) {
   for (const QJsonValue &val : doc.array()) {
     const QString dest = val.toString().trimmed();
     if (dest.isEmpty()) continue;
+    if (QFileInfo(dest).isSymLink()) {
+      return jsonError("refusing to install into a symlink");
+    }
     QString err;
     if (!copyDirRecursive(srcDir, dest, &err)) {
       return jsonError(err);

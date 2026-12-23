@@ -24,7 +24,9 @@ struct SceneWriteResult {
 QString sha256Hex(const QByteArray &bytes);
 bool isOwnWrite(const QByteArray &diskBytes, const QString &lastWrittenSha256);
 bool atomicWrite(const QString &destPath, const QByteArray &bytes, QString *error);
+bool isSafeAssetId(const QString &id);
 bool confinePath(const QString &root, const QString &candidate, QString *resolved, QString *error);
+QByteArray readFileBounded(const QString &path, qint64 maxBytes, QString *error);
 SceneReadResult readScene(const QString &path);
 SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson);
 SceneWriteResult autosaveScene(const QString &path, const QByteArray &sceneJson, const QString &lastWrittenSha256);
