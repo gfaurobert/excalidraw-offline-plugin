@@ -116,6 +116,16 @@ MIME
   fi
 }
 
+# Idempotent and cheap. The shell service runs "--check" every time it loads,
+# so a missing or outdated launcher entry is repaired even when the service
+# code the shell has in memory predates "--install-desktop".
+ensure_desktop_entry() {
+  local desktop_file="${XDG_DATA_HOME:-${HOME}/.local/share}/applications/omarchy-excalidraw.desktop"
+  if [[ ! -f "${desktop_file}" ]] || ! grep -qxF "Exec=${ROOT}/scripts/launch.sh %f" "${desktop_file}"; then
+    install_desktop_entry >/dev/null 2>&1 || true
+  fi
+}
+
 notify() {
   local title="$1"
   local body="$2"
@@ -162,6 +172,7 @@ while (( $# > 0 )); do
 done
 
 if [[ "${MODE}" == "check" ]]; then
+  ensure_desktop_entry
   is_ready
   exit $?
 fi

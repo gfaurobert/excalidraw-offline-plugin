@@ -35,7 +35,7 @@ Add and enable the plugin in one command:
 omarchy plugin add https://github.com/gfaurobert/excalidraw-offline-plugin.git --enable
 ```
 
-Then open **Excalidraw Offline** from your app launcher (`Super+Space`), via `Super+E` if bound below, or with `omarchy-shell shell summon gregoire.excalidraw ''`.
+**Excalidraw Offline** shows up in your app launcher a few seconds later. See [Launch](#launch) for how to open it.
 
 On first launch — and automatically after `omarchy plugin update` — a floating terminal opens to finish setup:
 
@@ -57,13 +57,27 @@ cd ~/.config/omarchy/plugins/gregoire.excalidraw
 scripts/install.sh          # builds the Qt host, frontend, and bundled CLI
 ```
 
-### Optional: `Super+E` shortcut
+## Launch
 
-The plugin never touches your Hyprland bindings. To add a run-or-raise shortcut:
+Open the app launcher with `Super+Space` and type **Excalidraw**. The launcher entry is registered automatically when the plugin is enabled, no shell restart needed.
+
+You can also start it from a terminal, which is also the quickest way to finish the one-time setup:
+
+```bash
+~/.config/omarchy/plugins/gregoire.excalidraw/scripts/launch.sh [drawing.excalidraw]
+```
+
+On a fresh install this registers the launcher entry and file association, runs the first-time setup (see above) in your terminal, and then opens Excalidraw Offline. Later runs just open the app or the given drawing.
+
+### Optional: keybinding
+
+The plugin never touches your Hyprland bindings. To bind a key, pick one that is free on your setup (check with `omarchy menu keybindings --print`) and add this to `~/.config/hypr/bindings.lua`, replacing `SUPER + ALT + E` with your key:
 
 ```lua
-o.bind("SUPER + E", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gregoire.excalidraw ''"))
+o.bind("SUPER + ALT + E", "Excalidraw Offline", os.getenv("HOME") .. "/.config/omarchy/plugins/gregoire.excalidraw/scripts/launch.sh")
 ```
+
+Hyprland picks the change up when you save the file (or run "hyprctl reload"). To bind a key that Omarchy already uses, unbind it first with `hl.unbind("SUPER + ALT + E")`.
 
 ## Keyboard Shortcuts
 
