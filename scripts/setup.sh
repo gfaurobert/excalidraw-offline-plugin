@@ -134,106 +134,18 @@ notify() {
   fi
 }
 
-MODE="setup"
-LAUNCH_ACTION=""
-LAUNCH_PATH=""
-
-while (( $# > 0 )); do
-  case "$1" in
-    --check)
-      MODE="check"
-      shift
-      ;;
-    --write-stamp)
-      MODE="write-stamp"
-      shift
-      ;;
-    --install-desktop)
-      MODE="install-desktop"
-      shift
-      ;;
-    --launch-action)
-      LAUNCH_ACTION="${2:-}"
-      shift 2
-      ;;
-    --launch-path)
-      LAUNCH_PATH="${2:-}"
-      shift 2
-      ;;
-    -h|--help)
-      echo "Usage: scripts/setup.sh [--check | --write-stamp | --launch-action <start|new|open> [--launch-path <path>]]"
-      exit 0
-      ;;
-    *)
-      echo "Unknown option: $1" >&2
-      exit 2
-      ;;
-  esac
-done
-
-if [[ "${MODE}" == "check" ]]; then
-  ensure_desktop_entry
-  is_ready
-  exit $?
-fi
-
-if [[ "${MODE}" == "write-stamp" ]]; then
-  write_stamp
-  exit 0
-fi
-
-if [[ "${MODE}" == "install-desktop" ]]; then
-  install_desktop_entry
-  exit 0
-fi
-
-LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}/gfaurobert.excalidraw-offline"
-mkdir -p "${LOCK_DIR}"
-exec 9>"${LOCK_DIR}/setup.lock"
-if ! flock -n 9; then
-  echo "Excalidraw Offline setup is already running in another window..."
-  flock 9
-fi
-
-launch_requested() {
-  [[ -n "${LAUNCH_ACTION}" ]] || return 0
-  command -v omarchy-shell >/dev/null 2>&1 || return 0
-  case "${LAUNCH_ACTION}" in
-    start)
-      omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
-      ;;
-    new)
-      omarchy-shell excalidraw new >/dev/null 2>&1 || true
-      ;;
-    open)
-      if [[ -n "${LAUNCH_PATH}" ]]; then
-        omarchy-shell excalidraw open "${LAUNCH_PATH}" >/dev/null 2>&1 || true
-      else
-        omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
-      fi
-      ;;
-  esac
-}
-
-if is_ready && [[ "${EXOFF_FORCE_LOCAL_BUILD:-0}" != "1" ]]; then
-  echo "Excalidraw Offline is already up to date (${EXPECTED_STAMP})."
-  launch_requested
-  exit 0
-fi
-
-echo "==> Setting up Excalidraw Offline (${EXPECTED_STAMP})"
-
-if ! has_qt_webengine; then
-  echo "==> Installing runtime dependency: qt6-webengine"
-  if ! command -v omarchy-pkg-add >/dev/null 2>&1; then
-    echo "Error: omarchy-pkg-add not found; install qt6-webengine with your package manager and run this again." >&2
-    exit 1
-  fi
-  omarchy-pkg-add qt6-webengine
-fi
 
 PREBUILT_MAX_ARCHIVE_BYTES="${PREBUILT_MAX_ARCHIVE_BYTES:-536870912}"
 PREBUILT_MAX_EXPANDED_BYTES="${PREBUILT_MAX_EXPANDED_BYTES:-1073741824}"
+PREBUILT_PIN_DIR="${ROOT}/scripts/prebuilt/sha256"
+
+# Decompressed tar stream cap: allows tar headers and 10 KiB record padding on
+# top of PREBUILT_MAX_EXPANDED_BYTES while still aborting decompression bombs
+# mid-stream.
+tar_stream_cap() {
+  local limit="${PREBUILT_MAX_EXPANDED_BYTES}"
+  printf '%s' "$(( limit + (limit / 4) + 65536 ))"
+}
 
 read_pinned_prebuilt_checksum() {
   local asset="$1" checksum_file="$2"
@@ -248,42 +160,150 @@ read_pinned_prebuilt_checksum() {
   printf '%s' "${expected}"
 }
 
-validate_tar_archive_paths() {
+# Stream a command's stdout to dest, aborting as soon as output exceeds
+# PREBUILT_MAX_ARCHIVE_BYTES. Usage: download_stream_bounded <dest> <cmd> [args...]
+download_stream_bounded() {
+  local dest="$1"
+  shift
+  local limit="${PREBUILT_MAX_ARCHIVE_BYTES}"
+  local max_plus_one=$(( limit + 1 ))
+  local prod_status=0 head_status=0 size=0
+
+  rm -f "${dest}"
+  set +e
+  "$@" 2>/dev/null | head -c "${max_plus_one}" > "${dest}"
+  local ps=("${PIPESTATUS[@]}")
+  prod_status=${ps[0]:-1}
+  head_status=${ps[1]:-1}
+  set -e
+
+  size="$(stat -c%s "${dest}" 2>/dev/null || echo 0)"
+  if (( size > limit )); then
+    rm -f "${dest}"
+    echo "==> Prebuilt download exceeded size limit (${limit} bytes); aborted." >&2
+    return 1
+  fi
+  if (( prod_status != 0 || head_status != 0 || size == 0 )); then
+    rm -f "${dest}"
+    return 1
+  fi
+  return 0
+}
+
+# Validate archive compressed size, decompressed stream size, member types
+# (regular files and directories only), paths (no absolute paths or '..'), and
+# cumulative declared expanded size BEFORE extracting anything to disk.
+validate_tar_archive() {
   local archive="$1"
-  local entry
-  while IFS= read -r entry; do
-    [[ -n "${entry}" ]] || continue
-    [[ "${entry}" != /* ]] || { echo "==> Tarball contains absolute path: ${entry}" >&2; return 1; }
-    [[ "${entry}" != *"../"* && "${entry}" != "../"* && "${entry}" != *"/../"* ]] || {
-      echo "==> Tarball contains parent traversal: ${entry}" >&2
-      return 1
-    }
-  done < <(tar -tzf "${archive}")
+  local size stream_cap max_plus_one
+  size="$(stat -c%s "${archive}" 2>/dev/null || echo 0)"
+  if (( size == 0 || size > PREBUILT_MAX_ARCHIVE_BYTES )); then
+    echo "==> Prebuilt archive exceeds size limit (${size} bytes)." >&2
+    return 1
+  fi
+
+  stream_cap="$(tar_stream_cap)"
+  max_plus_one=$(( stream_cap + 1 ))
+
+  local gzip_status=0 head_status=0 tar_status=0 awk_status=0
+  set +e
+  gzip -dc "${archive}" 2>/dev/null \
+    | head -c "${max_plus_one}" \
+    | LC_ALL=C tar --numeric-owner -tvf - 2>/dev/null \
+    | awk -v max_expanded="${PREBUILT_MAX_EXPANDED_BYTES}" '
+      {
+        mode = $1
+        type = substr(mode, 1, 1)
+        if (type != "-" && type != "d") {
+          printf("==> Tarball contains unsafe member type (%s): %s\n", type, $0) > "/dev/stderr"
+          exit 1
+        }
+        sz = $3
+        if (sz !~ /^[0-9]+$/) {
+          printf("==> Tarball contains invalid member size (%s): %s\n", sz, $0) > "/dev/stderr"
+          exit 1
+        }
+        total += sz
+        if (total > max_expanded) {
+          printf("==> Tarball declared expanded size exceeds limit (%d > %d bytes).\n", total, max_expanded) > "/dev/stderr"
+          exit 1
+        }
+        line = $0
+        for (i = 1; i <= 5; i++) {
+          sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", line)
+        }
+        if (line == "") {
+          printf("==> Tarball contains empty member path: %s\n", $0) > "/dev/stderr"
+          exit 1
+        }
+        if (substr(line, 1, 1) == "/") {
+          printf("==> Tarball contains absolute path: %s\n", line) > "/dev/stderr"
+          exit 1
+        }
+        if (line == ".." || index(line, "../") == 1 || line ~ /\/\.\.\// || line ~ /\/\.\.$/) {
+          printf("==> Tarball contains parent traversal: %s\n", line) > "/dev/stderr"
+          exit 1
+        }
+      }
+    '
+  local ps=("${PIPESTATUS[@]}")
+  gzip_status=${ps[0]:-1}
+  head_status=${ps[1]:-1}
+  tar_status=${ps[2]:-1}
+  awk_status=${ps[3]:-1}
+  set -e
+
+  if (( awk_status != 0 )); then
+    return 1
+  fi
+  if (( tar_status != 0 || head_status != 0 || gzip_status != 0 )); then
+    echo "==> Prebuilt archive is corrupt or exceeds expanded size limit." >&2
+    return 1
+  fi
+  return 0
 }
 
 safe_extract_prebuilt_tar() {
   local archive="$1" dest="$2"
-  local size expanded
-  size="$(stat -c%s "${archive}" 2>/dev/null || stat -f%z "${archive}")"
-  if (( size > PREBUILT_MAX_ARCHIVE_BYTES )); then
-    echo "==> Prebuilt archive exceeds size limit (${size} bytes)." >&2
+  validate_tar_archive "${archive}" || return 1
+
+  local stream_cap max_plus_one
+  stream_cap="$(tar_stream_cap)"
+  max_plus_one=$(( stream_cap + 1 ))
+
+  mkdir -p "${dest}"
+
+  local gzip_status=0 head_status=0 tar_status=0
+  set +e
+  gzip -dc "${archive}" 2>/dev/null \
+    | head -c "${max_plus_one}" \
+    | tar -xf - -C "${dest}" --no-same-owner --no-same-permissions --warning=no-timestamp 2>/dev/null
+  local ps=("${PIPESTATUS[@]}")
+  gzip_status=${ps[0]:-1}
+  head_status=${ps[1]:-1}
+  tar_status=${ps[2]:-1}
+  set -e
+
+  if (( gzip_status != 0 || head_status != 0 || tar_status != 0 )); then
+    rm -rf "${dest}"
+    echo "==> Prebuilt extraction failed or exceeded expanded size limit." >&2
     return 1
   fi
-  validate_tar_archive_paths "${archive}" || return 1
-  mkdir -p "${dest}"
-  tar -xzf "${archive}" -C "${dest}" --no-same-owner --no-same-permissions --warning=no-timestamp
+
+  local expanded
   expanded="$(du -sb "${dest}" | awk '{print $1}')"
   if (( expanded > PREBUILT_MAX_EXPANDED_BYTES )); then
+    rm -rf "${dest}"
     echo "==> Extracted prebuilt artifacts exceed size limit (${expanded} bytes)." >&2
     return 1
   fi
-  if find "${dest}" -type l | grep -q .; then
-    echo "==> Prebuilt tarball contains symlinks; refusing." >&2
+  if find "${dest}" -not -type f -not -type d | grep -q .; then
+    rm -rf "${dest}"
+    echo "==> Prebuilt tarball extracted unsafe member type; refusing." >&2
     return 1
   fi
+  return 0
 }
-
-PREBUILT_PIN_DIR="${ROOT}/scripts/prebuilt/sha256"
 
 # Print the short SHA of the commit whose prebuilt build this checkout may use.
 # The release workflow commits the pin *after* the build commit, so HEAD is
@@ -346,7 +366,7 @@ try_prebuilt_download() {
   local downloaded=0
   token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
   if command -v curl >/dev/null 2>&1; then
-    local curl_args=(-fsSL --connect-timeout 10 --max-time 120)
+    local curl_args=(-fsSL --connect-timeout 10 --max-time 120 --max-filesize "${PREBUILT_MAX_ARCHIVE_BYTES}")
     curl_cfg=""
     if [[ -n "${token}" ]]; then
       curl_cfg="${tmpdir}/curl-auth.conf"
@@ -354,7 +374,7 @@ try_prebuilt_download() {
       chmod 600 "${curl_cfg}"
       curl_args+=(-K "${curl_cfg}")
     fi
-    if curl "${curl_args[@]}" "${url}/${asset}" -o "${tmpdir}/${asset}" 2>/dev/null; then
+    if download_stream_bounded "${tmpdir}/${asset}" curl "${curl_args[@]}" "${url}/${asset}"; then
       downloaded=1
     fi
   fi
@@ -362,14 +382,13 @@ try_prebuilt_download() {
   if (( ! downloaded )) && command -v gh >/dev/null 2>&1; then
     echo "==> Public download unavailable; trying authenticated gh release download..."
     if [[ -n "${token}" ]]; then
-      if GH_TOKEN="${token}" GITHUB_TOKEN="${token}" gh release download "${tag}" -R "${slug}" \
-        -p "${asset}" \
-        -D "${tmpdir}" --clobber >/dev/null 2>&1; then
+      if download_stream_bounded "${tmpdir}/${asset}" \
+        env GH_TOKEN="${token}" GITHUB_TOKEN="${token}" \
+        gh release download "${tag}" -R "${slug}" -p "${asset}" -O -; then
         downloaded=1
       fi
-    elif gh auth status >/dev/null 2>&1 && gh release download "${tag}" -R "${slug}" \
-      -p "${asset}" \
-      -D "${tmpdir}" --clobber >/dev/null 2>&1; then
+    elif gh auth status >/dev/null 2>&1 && download_stream_bounded "${tmpdir}/${asset}" \
+      gh release download "${tag}" -R "${slug}" -p "${asset}" -O -; then
       downloaded=1
     fi
   fi
@@ -454,15 +473,119 @@ build_locally() {
   echo "==> Local build complete."
 }
 
-if ! try_prebuilt_download; then
-  build_locally
+launch_requested() {
+  [[ -n "${LAUNCH_ACTION}" ]] || return 0
+  command -v omarchy-shell >/dev/null 2>&1 || return 0
+  case "${LAUNCH_ACTION}" in
+    start)
+      omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
+      ;;
+    new)
+      omarchy-shell excalidraw new >/dev/null 2>&1 || true
+      ;;
+    open)
+      if [[ -n "${LAUNCH_PATH}" ]]; then
+        omarchy-shell excalidraw open "${LAUNCH_PATH}" >/dev/null 2>&1 || true
+      else
+        omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
+      fi
+      ;;
+  esac
+}
+
+main() {
+  MODE="setup"
+  LAUNCH_ACTION=""
+  LAUNCH_PATH=""
+
+  while (( $# > 0 )); do
+    case "$1" in
+      --check)
+        MODE="check"
+        shift
+        ;;
+      --write-stamp)
+        MODE="write-stamp"
+        shift
+        ;;
+      --install-desktop)
+        MODE="install-desktop"
+        shift
+        ;;
+      --launch-action)
+        LAUNCH_ACTION="${2:-}"
+        shift 2
+        ;;
+      --launch-path)
+        LAUNCH_PATH="${2:-}"
+        shift 2
+        ;;
+      -h|--help)
+        echo "Usage: scripts/setup.sh [--check | --write-stamp | --launch-action <start|new|open> [--launch-path <path>]]"
+        exit 0
+        ;;
+      *)
+        echo "Unknown option: $1" >&2
+        exit 2
+        ;;
+    esac
+  done
+
+  if [[ "${MODE}" == "check" ]]; then
+    ensure_desktop_entry
+    is_ready
+    exit $?
+  fi
+
+  if [[ "${MODE}" == "write-stamp" ]]; then
+    write_stamp
+    exit 0
+  fi
+
+  if [[ "${MODE}" == "install-desktop" ]]; then
+    install_desktop_entry
+    exit 0
+  fi
+
+  LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}/gfaurobert.excalidraw-offline"
+  mkdir -p "${LOCK_DIR}"
+  exec 9>"${LOCK_DIR}/setup.lock"
+  if ! flock -n 9; then
+    echo "Excalidraw Offline setup is already running in another window..."
+    flock 9
+  fi
+
+  if is_ready && [[ "${EXOFF_FORCE_LOCAL_BUILD:-0}" != "1" ]]; then
+    echo "Excalidraw Offline is already up to date (${EXPECTED_STAMP})."
+    launch_requested
+    exit 0
+  fi
+
+  echo "==> Setting up Excalidraw Offline (${EXPECTED_STAMP})"
+
+  if ! has_qt_webengine; then
+    echo "==> Installing runtime dependency: qt6-webengine"
+    if ! command -v omarchy-pkg-add >/dev/null 2>&1; then
+      echo "Error: omarchy-pkg-add not found; install qt6-webengine with your package manager and run this again." >&2
+      exit 1
+    fi
+    omarchy-pkg-add qt6-webengine
+  fi
+
+  if ! try_prebuilt_download; then
+    build_locally
+  fi
+
+  chmod +x "${ROOT}/bin/excalidraw" "${ROOT}/scripts/install.sh" "${ROOT}/scripts/setup.sh" "${ROOT}/scripts/launch.sh" "${ROOT}/scripts/cli-smoke.sh" 2>/dev/null || true
+  install_desktop_entry
+  write_stamp
+
+  notify "Excalidraw Offline Ready" "Setup finished (${EXPECTED_STAMP}). Opening Excalidraw..."
+  echo "==> Excalidraw Offline is ready!"
+
+  launch_requested
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
 fi
-
-chmod +x "${ROOT}/bin/excalidraw" "${ROOT}/scripts/install.sh" "${ROOT}/scripts/setup.sh" "${ROOT}/scripts/launch.sh" "${ROOT}/scripts/cli-smoke.sh" 2>/dev/null || true
-install_desktop_entry
-write_stamp
-
-notify "Excalidraw Offline Ready" "Setup finished (${EXPECTED_STAMP}). Opening Excalidraw..."
-echo "==> Excalidraw Offline is ready!"
-
-launch_requested

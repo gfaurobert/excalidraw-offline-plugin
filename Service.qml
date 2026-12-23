@@ -35,25 +35,6 @@ Item {
         console.warn("gfaurobert.excalidraw-offline: " + message)
     }
 
-    function fileReadable(path) {
-        probe.blockAllReads = true
-        probe.printErrors = false
-        if (probe.path === path)
-            probe.path = ""
-        probe.path = path
-        try {
-            if (!probe.loaded)
-                return false
-            if (probe.size > root.maxDrawingBytes) {
-                root.logError("drawing exceeds size limit (" + probe.size + " bytes): " + path)
-                return false
-            }
-            return true
-        } catch (error) {
-            return false
-        }
-    }
-
     function lookupKey(path) {
         if (root.windowMap[path]) return path
         if (root.pathAlias[path] && root.windowMap[root.pathAlias[path]]) return root.pathAlias[path]
@@ -113,10 +94,6 @@ Item {
     }
 
     function spawnHost(args, mapKey, kind, requestedPath) {
-        if (!root.fileReadable(root.hostBinary)) {
-            root.logError("host binary missing; run make build: " + root.hostBinary)
-            return null
-        }
         var session = sessionComponent.createObject(root, {
             managed: true,
             mapKey: mapKey,
@@ -174,7 +151,7 @@ Item {
     }
 
     function ensureSetup(action, path) {
-        if (root.setupReady && root.fileReadable(root.hostBinary)) {
+        if (root.setupReady) {
             // Consume one-shot verified state so subsequent spawns after
             // omarchy plugin update always re-check .setup-stamp vs git HEAD.
             root.setupReady = false
@@ -207,13 +184,7 @@ Item {
         return JSON.stringify({ ok: true, pid: session.pid })
     }
 
-    function openPath(path) {
-        if (!path || path.charAt(0) !== "/")
-            return JSON.stringify({ ok: false, error: "path must be absolute" })
-        if (!root.fileReadable(path)) {
-            root.logError("missing or unreadable drawing: " + path)
-            return JSON.stringify({ ok: false, error: "file missing" })
-        }
+    function openEligiblePath(path) {
         if (!root.ensureSetup("open", path))
             return JSON.stringify({ ok: true, path: path, settingUp: true })
         var key = root.lookupKey(path)
@@ -230,6 +201,19 @@ Item {
         var session = spawnHost(["--file", path, "--control-socket", "", "--theme-file", root.themeFile], path, "file", path)
         if (!session) return JSON.stringify({ ok: false, error: "host binary missing" })
         return JSON.stringify({ ok: true, path: path, focused: false })
+    }
+
+    function openPath(path) {
+        if (!path || path.charAt(0) !== "/")
+            return JSON.stringify({ ok: false, error: "path must be absolute" })
+        var proc = fileCheckComponent.createObject(root, {
+            targetPath: path,
+            maxBytes: root.maxDrawingBytes
+        })
+        if (!proc)
+            return JSON.stringify({ ok: false, error: "file check failed" })
+        proc.running = true
+        return JSON.stringify({ ok: true, path: path, checking: true })
     }
 
     function reloadPath(path) {
@@ -251,10 +235,29 @@ Item {
         root.pathAlias = next
     }
 
-    FileView {
-        id: probe
-        blockAllReads: true
-        printErrors: false
+    Component {
+        id: fileCheckComponent
+        Process {
+            id: checkProc
+            property string targetPath: ""
+            property int maxBytes: root.maxDrawingBytes
+            running: false
+            command: [
+                "sh", "-c",
+                'p="$1"; max="$2"; [ -f "$p" ] && [ -r "$p" ] || exit 10; sz="$(stat -Lc %s -- "$p" 2>/dev/null)" || exit 11; [ -n "$sz" ] && [ "$sz" -le "$max" ] || exit 12',
+                "_", targetPath, String(maxBytes)
+            ]
+            onExited: function(code) {
+                if (code === 0) {
+                    root.openEligiblePath(checkProc.targetPath)
+                } else if (code === 12) {
+                    root.logError("drawing exceeds size limit (" + checkProc.maxBytes + " bytes): " + checkProc.targetPath)
+                } else {
+                    root.logError("missing or unreadable drawing: " + checkProc.targetPath)
+                }
+                checkProc.destroy()
+            }
+        }
     }
 
     Process {

@@ -144,6 +144,50 @@ private slots:
     QVERIFY(!result.error.isEmpty());
   }
 
+  void readSceneCapsTotalLinkedAssetBytes() {
+    QTemporaryDir dir;
+    QVERIFY(QDir(dir.path()).mkpath("assets"));
+    const QByteArray payload(600, 'x');
+    for (int i = 1; i <= 3; ++i) {
+      QFile asset(dir.path() + QString("/assets/a%1.bin").arg(i));
+      QVERIFY(asset.open(QIODevice::WriteOnly));
+      QCOMPARE(asset.write(payload), payload.size());
+    }
+    const QString dest = dir.path() + "/drawing.excalidraw";
+    const QByteArray scene = R"({
+      "type": "excalidraw",
+      "version": 2,
+      "elements": [],
+      "appState": {},
+      "files": {
+        "a1": { "id": "a1", "mimeType": "application/octet-stream", "path": "assets/a1.bin" },
+        "a2": { "id": "a2", "mimeType": "application/octet-stream", "path": "assets/a2.bin" },
+        "a3": { "id": "a3", "mimeType": "application/octet-stream", "path": "assets/a3.bin" }
+      }
+    })";
+    QString err;
+    QVERIFY(exoff::atomicWrite(dest, scene, &err));
+
+    // Per-asset cap allows each 600-byte asset, but total cap (1200) stops before the 3rd.
+    const auto result = exoff::readSceneWithLimits(dest, 1024 * 1024, 1000, 1200);
+    QVERIFY(result.ok);
+    const auto files = QJsonDocument::fromJson(result.payloadJson).object().value("files").toObject();
+    QCOMPARE(files.size(), 2);
+    QVERIFY(!result.warnings.isEmpty());
+    bool sawTotalLimitWarning = false;
+    for (const QString &w : result.warnings) {
+      if (w.contains("total asset size limit")) sawTotalLimitWarning = true;
+    }
+    QVERIFY(sawTotalLimitWarning);
+  }
+
+  void readSceneRejectsDirectoryAsDrawing() {
+    QTemporaryDir dir;
+    const auto result = exoff::readScene(dir.path());
+    QVERIFY(!result.ok);
+    QVERIFY(result.error.contains("regular file"));
+  }
+
   void autosaveRefusesWhenDiskHashChanged() {
     QTemporaryDir dir;
     const QString dest = dir.path() + "/drawing.excalidraw";

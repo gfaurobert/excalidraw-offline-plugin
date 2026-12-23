@@ -12,22 +12,34 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace exoff {
 
 QByteArray readFileBounded(const QString &path, qint64 maxBytes, QString *error) {
+  QFileInfo info(path);
+  if (!info.exists() || !info.isFile()) {
+    if (error) *error = QStringLiteral("not a regular file");
+    return {};
+  }
   QFile file(path);
   if (!file.open(QIODevice::ReadOnly)) {
     if (error) *error = file.errorString();
     return {};
   }
-  if (maxBytes >= 0 && file.size() > maxBytes) {
+  struct stat st {};
+  if (::fstat(file.handle(), &st) != 0 || !S_ISREG(st.st_mode)) {
+    if (error) *error = QStringLiteral("not a regular file");
+    return {};
+  }
+  const qint64 fileSize = static_cast<qint64>(st.st_size);
+  if (maxBytes >= 0 && fileSize > maxBytes) {
     if (error) *error = QString("file exceeds %1 byte limit").arg(maxBytes);
     return {};
   }
   QByteArray out;
-  out.reserve(static_cast<int>(qMin(file.size(), maxBytes >= 0 ? maxBytes : file.size())));
+  out.reserve(static_cast<int>(qMin(fileSize, maxBytes >= 0 ? maxBytes : fileSize)));
   while (!file.atEnd()) {
     const QByteArray chunk = file.read(1 << 20);
     if (chunk.isEmpty() && file.error() != QFile::NoError) {
@@ -209,15 +221,18 @@ bool atomicWrite(const QString &destPath, const QByteArray &bytes, QString *erro
 }
 
 SceneReadResult readScene(const QString &path) {
+  return readSceneWithLimits(path, kMaxDrawingBytes, kMaxAssetBytes, kMaxTotalAssetBytes);
+}
+
+SceneReadResult readSceneWithLimits(const QString &path,
+                                    qint64 maxDrawingBytes,
+                                    qint64 maxAssetBytes,
+                                    qint64 maxTotalAssetBytes) {
   SceneReadResult result;
   QString error;
-  const QByteArray bytes = readFile(path, kMaxDrawingBytes, &error);
+  const QByteArray bytes = readFile(path, maxDrawingBytes, &error);
   if (bytes.isEmpty()) {
-    if (!QFileInfo::exists(path)) {
-      result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
-    } else {
-      result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
-    }
+    result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
     return result;
   }
   QJsonParseError parseError;
@@ -231,11 +246,18 @@ SceneReadResult readScene(const QString &path) {
   QStringList warnings;
   const QJsonObject files = root.value("files").toObject();
   const QString drawingDir = QFileInfo(path).absolutePath();
+  qint64 totalAssetBytes = 0;
   for (auto it = files.begin(); it != files.end(); ++it) {
     QJsonObject entry = it.value().toObject();
     const QString id = entry.value("id").toString(it.key());
     const QString mime = entry.value("mimeType").toString("application/octet-stream");
     if (entry.contains("dataURL") && entry.value("dataURL").toString().startsWith("data:")) {
+      const qint64 inlineBytes = entry.value("dataURL").toString().toUtf8().size();
+      if (maxTotalAssetBytes >= 0 && totalAssetBytes + inlineBytes > maxTotalAssetBytes) {
+        warnings.append(QString("asset %1 exceeds total asset size limit").arg(id));
+        continue;
+      }
+      totalAssetBytes += inlineBytes;
       filesOut.insert(id, entry);
       continue;
     }
@@ -246,12 +268,26 @@ SceneReadResult readScene(const QString &path) {
       warnings.append(QString("missing asset %1").arg(relative.isEmpty() ? id : relative));
       continue;
     }
-    QString readError;
-    const QByteArray assetBytes = readFile(resolved, kMaxAssetBytes, &readError);
-    if (!readError.isEmpty() && assetBytes.isEmpty()) {
-      warnings.append(QString("unreadable asset %1").arg(relative));
+    const qint64 remaining = (maxTotalAssetBytes >= 0) ? (maxTotalAssetBytes - totalAssetBytes) : maxAssetBytes;
+    if (maxTotalAssetBytes >= 0 && remaining <= 0) {
+      warnings.append(QString("asset %1 exceeds total asset size limit").arg(relative));
       continue;
     }
+    const qint64 effectiveLimit = (maxTotalAssetBytes >= 0)
+        ? (maxAssetBytes >= 0 ? qMin(maxAssetBytes, remaining) : remaining)
+        : maxAssetBytes;
+    QString readError;
+    const QByteArray assetBytes = readFile(resolved, effectiveLimit, &readError);
+    if (!readError.isEmpty() && assetBytes.isEmpty()) {
+      if (maxTotalAssetBytes >= 0 && (maxAssetBytes < 0 || remaining < maxAssetBytes) &&
+          readError.contains(QLatin1String("byte limit"))) {
+        warnings.append(QString("asset %1 exceeds total asset size limit").arg(relative));
+      } else {
+        warnings.append(QString("unreadable asset %1").arg(relative));
+      }
+      continue;
+    }
+    totalAssetBytes += assetBytes.size();
     entry.insert("dataURL", dataUrlFromBytes(mime, assetBytes));
     filesOut.insert(id, entry);
   }
@@ -287,6 +323,7 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
   const QJsonObject files = scene.value("files").toObject();
   const QString drawingDir = QFileInfo(path).absolutePath();
   const QString assetsDir = drawingDir + "/assets";
+  qint64 totalWrittenAssetBytes = 0;
   for (auto it = files.begin(); it != files.end(); ++it) {
     QJsonObject entry = it.value().toObject();
     const QString id = entry.value("id").toString(it.key());
@@ -320,6 +357,11 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
       result.error = QString("asset %1 exceeds size limit").arg(id);
       return result;
     }
+    if (totalWrittenAssetBytes + assetBytes.size() > kMaxTotalAssetBytes) {
+      result.error = QString("total asset bytes exceed size limit");
+      return result;
+    }
+    totalWrittenAssetBytes += assetBytes.size();
     const QString ext = mimeExtension(decodedMime.isEmpty() ? mime : decodedMime);
     const QString relative = QString("assets/%1.%2").arg(id, ext);
     QString assetResolved;
