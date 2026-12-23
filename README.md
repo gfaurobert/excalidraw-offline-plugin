@@ -75,10 +75,10 @@ All regular Excalidraw shortcuts work as usual.
 ## Omarchy IPC
 
 ```bash
-omarchy-shell shell ipc call excalidraw open ~/Notes/diagram.excalidraw   # open (or focus) a file
-omarchy-shell shell ipc call excalidraw new                               # new untitled canvas
-omarchy-shell shell ipc call excalidraw reload ~/Notes/diagram.excalidraw # force reload from disk
-omarchy-shell shell ipc call excalidraw list                              # open windows as JSON
+omarchy-shell excalidraw open ~/Notes/diagram.excalidraw   # open (or focus) a file
+omarchy-shell excalidraw new                               # new untitled canvas
+omarchy-shell excalidraw reload ~/Notes/diagram.excalidraw # force reload from disk
+omarchy-shell excalidraw list                              # open windows as JSON
 
 omarchy-shell shell summon gregoire.excalidraw ''                          # start screen
 omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'

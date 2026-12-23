@@ -211,13 +211,13 @@ Every non-deleted element should include:
   "lastCommittedPoint": null,
   "startBinding": {
     "elementId": "node-api",
-    "focus": 0,
-    "gap": 8
+    "fixedPoint": [1, 0.5],
+    "mode": "orbit"
   },
   "endBinding": {
     "elementId": "node-db",
-    "focus": 0,
-    "gap": 8
+    "fixedPoint": [0, 0.5],
+    "mode": "orbit"
   },
   "startArrowhead": null,
   "endArrowhead": "arrow"

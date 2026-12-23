@@ -85,13 +85,13 @@ command palette.
 
 ```bash
 # Open an existing drawing in Excalidraw Offline (focuses if already open)
-omarchy-shell shell ipc call excalidraw open /abs/path/to/drawing.excalidraw
+omarchy-shell excalidraw open /abs/path/to/drawing.excalidraw
 
 # Trigger a reload on an open drawing
-omarchy-shell shell ipc call excalidraw reload /abs/path/to/drawing.excalidraw
+omarchy-shell excalidraw reload /abs/path/to/drawing.excalidraw
 
 # List open Excalidraw Offline windows (JSON)
-omarchy-shell shell ipc call excalidraw list
+omarchy-shell excalidraw list
 ```
 
 Create the `.excalidraw` JSON file first before calling `open` (missing files
@@ -130,7 +130,7 @@ overwrite blindly. Only write under `sketches/`; plain JSON (not Obsidian
 `.excalidraw.md`).
 
 After create/update: give the human the path and open or reload it via
-`omarchy-shell shell ipc call excalidraw open "<abs-path>"` when appropriate.
+`omarchy-shell excalidraw open "<abs-path>"` when appropriate.
 
 ### Document format
 
@@ -165,16 +165,16 @@ Free, offline, no Excalidraw+ login needed for local commands:
 
 ```bash
 # Render a local .excalidraw file to PNG or SVG
-"$EXCALIDRAW_CLI" render sketches/architecture.excalidraw -o /tmp/architecture.png
+"$EXCALIDRAW_CLI" render sketches/architecture.excalidraw --scale 2 --out /tmp/architecture.png
 
 # Check a local .excalidraw file for layout problems (overlaps, clipping, etc.)
 "$EXCALIDRAW_CLI" check sketches/architecture.excalidraw
 
 # Convert a Mermaid diagram into an Excalidraw scene, PNG, or SVG
-"$EXCALIDRAW_CLI" mermaid diagram.mmd -o sketches/diagram.excalidraw
+"$EXCALIDRAW_CLI" mermaid diagram.mmd --out sketches/diagram.excalidraw
 
 # Lay out a diagram spec (nodes, groups, edges) into an Excalidraw scene, PNG, or SVG
-"$EXCALIDRAW_CLI" diagram spec.json -o sketches/diagram.excalidraw
+"$EXCALIDRAW_CLI" diagram spec.json --out sketches/diagram.excalidraw
 ```
 
 Run `"$EXCALIDRAW_CLI" <command> --help` for full flags.
