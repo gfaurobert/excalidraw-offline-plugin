@@ -1,12 +1,12 @@
-# gregoire.excalidraw — Omarchy QuickShell plugin design
+# gfaurobert.excalidraw-offline — Omarchy QuickShell plugin design
 
 Date: 2026-12-21
 Status: Approved
-Plugin id: `gregoire.excalidraw`
+Plugin id: `gfaurobert.excalidraw-offline`
 
 ## 1. Goal and scope
 
-Port `excalidraw-offline-bin` into a native Arch Linux / Omarchy QuickShell plugin named `gregoire.excalidraw`, matching the packaging and naming of `gregoire.overview`. The plugin lets a person and an AI agent collaborate on the same local `.excalidraw` files: the person draws in a desktop window, the agent writes the file and renders exports from the command line, and the open window follows those writes.
+Port `excalidraw-offline-bin` into a native Arch Linux / Omarchy QuickShell plugin named `gfaurobert.excalidraw-offline`. The plugin lets a person and an AI agent collaborate on the same local `.excalidraw` files: the person draws in a desktop window, the agent writes the file and renders exports from the command line, and the open window follows those writes.
 
 The product stays a thin wrapper around upstream `@excalidraw/excalidraw`. Drawing tools, element behavior, and the library UI remain upstream. This plugin owns local file open/save/autosave, sibling `assets/` images, live reload, Omarchy theming, and the Omarchy launch/IPC surface.
 
@@ -18,7 +18,7 @@ The product stays a thin wrapper around upstream `@excalidraw/excalidraw`. Drawi
 - Omarchy theme tokens applied live to open windows.
 - Launch and control through `omarchy-shell` summon and an `excalidraw` IPC target.
 - Official `@excalidraw/cli` for agent-side PNG/SVG render, frame/slide export, and Mermaid / node-edge diagram generation.
-- A plugin tree that can be developed under `~/.config/omarchy/plugins/gregoire.excalidraw` and later installed with `omarchy plugin add`.
+- A plugin tree that can be developed under `~/.config/omarchy/plugins/gfaurobert.excalidraw-offline` and later installed with `omarchy plugin add`.
 
 ### Out of scope
 
@@ -54,7 +54,7 @@ The host is a Qt application, not a second Quickshell instance. `omarchy-shell` 
 ```text
 agent / keybind / terminal
         │
-        │  omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/file.excalidraw"}'
+        │  omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"/abs/file.excalidraw"}'
         │  omarchy-shell excalidraw open|new|reload|list
         ▼
 ┌───────────────────────────────────────────┐
@@ -90,7 +90,7 @@ agent render path (no window required):
 
 Files: `manifest.json`, `Service.qml`, `Plugin.qml`, `ThemeParse.js`.
 
-`manifest.json` uses `schemaVersion: 1`, `id: "gregoire.excalidraw"`, and `kinds: ["panel", "service"]`. `keepLoaded` is `true` so the service, the theme watch, and the window map survive summons and plugin hot-reload.
+`manifest.json` uses `schemaVersion: 1`, `id: "gfaurobert.excalidraw-offline"`, and `kinds: ["panel", "service"]`. `keepLoaded` is `true` so the service, the theme watch, and the window map survive summons and plugin hot-reload.
 
 Omarchy requires one entry point per declared kind:
 
@@ -99,14 +99,14 @@ Omarchy requires one entry point per declared kind:
 | `service` | `Service.qml` | Headless singleton. Owns theme watching, the window map, host processes, and the IPC target. |
 | `panel` | `Plugin.qml` | Summon target. Receives the payload, asks the service to open or focus a window, then closes itself. It draws no QuickShell window. |
 
-The visible canvas is the host process window. The panel exists so `omarchy-shell shell summon gregoire.excalidraw` has a panel lifecycle to call.
+The visible canvas is the host process window. The panel exists so `omarchy-shell shell summon gfaurobert.excalidraw-offline` has a panel lifecycle to call.
 
 Summon contract:
 
 ```bash
-omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'
-omarchy-shell shell summon gregoire.excalidraw ''
-omarchy-shell shell summon gregoire.excalidraw '{}'
+omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"/abs/path/diagram.excalidraw"}'
+omarchy-shell shell summon gfaurobert.excalidraw-offline ''
+omarchy-shell shell summon gfaurobert.excalidraw-offline '{}'
 ```
 
 An empty payload, `{}`, or a payload with no `path` opens the start screen. A payload `path` must be an absolute path. `Plugin.qml` implements `open(payloadJson)` and `close()`. After it hands the request to the service, it sets its opened state false and asks the shell to hide the panel, so a later summon is delivered again instead of being treated as an already-open panel.
@@ -183,7 +183,7 @@ The GUI window is not required for CLI render. An agent can write a `.excalidraw
 ```json
 {
   "schemaVersion": 1,
-  "id": "gregoire.excalidraw",
+  "id": "gfaurobert.excalidraw-offline",
   "name": "Excalidraw",
   "version": "0.1.0",
   "author": "Gregor Faurobert",
@@ -198,7 +198,7 @@ The GUI window is not required for CLI render. An agent can write a `.excalidraw
 }
 ```
 
-The installed folder name is `gregoire.excalidraw`, matching the id.
+The installed folder name is `gfaurobert.excalidraw-offline`, matching the id.
 
 ### 3.2 Panel — `Plugin.qml`
 
@@ -274,7 +274,7 @@ omarchy-excalidraw [--file <absolute-path>] [--new] --control-socket <path> --th
 - No `--file` and no `--new`: start screen.
 - `--file`: open that existing file. The host exits non-zero if the file is missing or cannot be read, after writing the reason to stderr. A readable file whose JSON is corrupt does not exit the host: the window stays on the start screen and shows the parse error.
 - `--new`: blank untitled canvas.
-- `--control-socket`: Unix socket path chosen by the service under `$XDG_RUNTIME_DIR/gregoire.excalidraw/`. The host listens on that path. The service connects to it.
+- `--control-socket`: Unix socket path chosen by the service under `$XDG_RUNTIME_DIR/gfaurobert.excalidraw-offline/`. The host listens on that path. The service connects to it.
 - `--theme-file`: JSON file of resolved theme tokens, also under that runtime directory. The host reads it at startup and whenever the service rewrites it.
 
 The control socket carries newline-delimited JSON, one object per line. The service sends commands. The host sends events.
@@ -336,7 +336,7 @@ Signals from the bridge to the frontend:
 
 ## 4. Directory layout
 
-The repository root is the plugin root. `manifest.json` sits at the root so the tree can be placed at `~/.config/omarchy/plugins/gregoire.excalidraw`.
+The repository root is the plugin root. `manifest.json` sits at the root so the tree can be placed at `~/.config/omarchy/plugins/gfaurobert.excalidraw-offline`.
 
 ```text
 manifest.json
@@ -383,10 +383,10 @@ Runtime user data, outside the plugin tree:
 
 | Path | Contents |
 | --- | --- |
-| `~/.config/gregoire.excalidraw/recent.json` | Up to 10 recent absolute paths. |
-| `~/.config/gregoire.excalidraw/library.excalidrawlib` | Persisted Excalidraw library. |
-| `~/.config/gregoire.excalidraw/migrated` | Marker written after the one-time import from `~/.config/excalidraw-offline/`. |
-| `$XDG_RUNTIME_DIR/gregoire.excalidraw/` | Control sockets and the resolved theme JSON. Cleared as processes exit. |
+| `~/.config/gfaurobert.excalidraw-offline/recent.json` | Up to 10 recent absolute paths. |
+| `~/.config/gfaurobert.excalidraw-offline/library.excalidrawlib` | Persisted Excalidraw library. |
+| `~/.config/gfaurobert.excalidraw-offline/migrated` | Marker written after the one-time import from `~/.config/excalidraw-offline/`. |
+| `$XDG_RUNTIME_DIR/gfaurobert.excalidraw-offline/` | Control sockets and the resolved theme JSON. Cleared as processes exit. |
 
 ## 5. Data flow, file I/O, live agent sync, and persistence
 
@@ -404,7 +404,7 @@ The JSON object written by this plugin contains:
 
 - `type`: `"excalidraw"`
 - `version`: `2`
-- `source`: `"gregoire.excalidraw"`
+- `source`: `"gfaurobert.excalidraw-offline"`
 - `elements`
 - `appState`, with `collaborators` removed
 - `files`, where each entry stores `id`, `mimeType`, `path` (`assets/<fileId>.<ext>`), and `created`. Embedded `dataURL` values are not written into the `.excalidraw` file.
@@ -488,13 +488,13 @@ The library is stored as `library.excalidrawlib` in the Excalidraw library file 
 
 ### 5.8 One-time migration
 
-The host runs migration on its first start, before it reads recent files or the library. If `~/.config/gregoire.excalidraw/migrated` does not exist:
+The host runs migration on its first start, before it reads recent files or the library. If `~/.config/gfaurobert.excalidraw-offline/migrated` does not exist:
 
 - If `recent.json` does not already exist in the new config directory and `~/.config/excalidraw-offline/recent.json` exists, import it, keep at most 10 paths, and drop paths that do not exist.
 - If `library.excalidrawlib` does not already exist in the new config directory and `~/.config/excalidraw-offline/library.excalidrawlib` exists, copy it.
 - Write the `migrated` marker even when neither source file exists, so the import runs once.
 
-Migration never overwrites a file that already exists in `~/.config/gregoire.excalidraw/`. The old `~/.config/excalidraw-offline/` files are left in place.
+Migration never overwrites a file that already exists in `~/.config/gfaurobert.excalidraw-offline/`. The old `~/.config/excalidraw-offline/` files are left in place.
 
 ### 5.9 End-to-end flows
 
@@ -685,9 +685,9 @@ make build
 3. `pnpm` install of `@excalidraw/cli@1.4.0` in `cli/`, then a symlink-free runtime copy in `cli/runtime/`.
 4. `chmod +x bin/excalidraw`.
 
-`scripts/install.sh` runs `make build`, then places the plugin at `~/.config/omarchy/plugins/gregoire.excalidraw`.
+`scripts/install.sh` runs `make build`, then places the plugin at `~/.config/omarchy/plugins/gfaurobert.excalidraw-offline`.
 
-Development placement: the repository root is the plugin root, so the built tree can sit at `~/.config/omarchy/plugins/gregoire.excalidraw`. `scripts/install.sh --dev` copies the built tree to that plugin path when the checkout lives elsewhere. When the checkout is already that plugin path, the script builds in place and does not copy the tree onto itself. `node_modules` stays out of the installed tree. Omarchy rejects symlinks inside a plugin folder, so the supported development install is the copied or in-place built tree. After install, `omarchy-shell shell rescanPlugins` and `omarchy plugin enable gregoire.excalidraw` load it.
+Development placement: the repository root is the plugin root, so the built tree can sit at `~/.config/omarchy/plugins/gfaurobert.excalidraw-offline`. `scripts/install.sh --dev` copies the built tree to that plugin path when the checkout lives elsewhere. When the checkout is already that plugin path, the script builds in place and does not copy the tree onto itself. `node_modules` stays out of the installed tree. Omarchy rejects symlinks inside a plugin folder, so the supported development install is the copied or in-place built tree. After install, `omarchy-shell shell rescanPlugins` and `omarchy plugin enable gfaurobert.excalidraw-offline` load it.
 
 Later distribution install:
 
@@ -700,7 +700,7 @@ omarchy plugin add <git-url> --enable
 The installed tree must pass:
 
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/gregoire.excalidraw
+omarchy plugin validate ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 ```
 
 That check requires the manifest fields, existing entry points, and no symlinks inside the folder.
@@ -710,7 +710,7 @@ That check requires the manifest fields, existing entry points, and no symlinks 
 The build does not install a system package, does not write Hyprland bindings, and does not publish a web app. Keybindings are left to the user. A documented example summons the plugin:
 
 ```lua
-o.bind("SUPER + D", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gregoire.excalidraw ''"))
+o.bind("SUPER + D", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gfaurobert.excalidraw-offline ''"))
 ```
 
 ## 9. Testing and verification
@@ -748,14 +748,14 @@ Run on the Omarchy ThinkPad T490 against stock Quickshell `0.3.2`:
 2. Agent external write, clean canvas: replace the open file with a different valid drawing via atomic rename. The window reloads in place and keeps pan and zoom.
 3. Agent external write, dirty canvas: edit the canvas so it is dirty, then replace the file. The non-blocking prompt appears. **Reload & discard** loads the disk file. Repeat and choose **Keep mine & save**; the disk file then matches the canvas. Repeat and choose **Cancel**; the canvas stays dirty and autosave does not overwrite the disk file.
 4. Live Omarchy theme switch: change the Omarchy theme while a window is open. The start screen or header colors and the Excalidraw theme update without restarting the window.
-5. IPC summon and focus: `omarchy-shell shell summon gregoire.excalidraw '{"path":"..."}'` opens the file. Summoning the same path again focuses the existing window and `omarchy-shell excalidraw list` still shows one entry for that path. An empty summon opens the start screen.
+5. IPC summon and focus: `omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"..."}'` opens the file. Summoning the same path again focuses the existing window and `omarchy-shell excalidraw list` still shows one entry for that path. An empty summon opens the start screen.
 6. Host crash isolation: kill the host process. The shell and bar stay up. Summoning the same file opens a new window.
 7. Corrupt external write: write invalid JSON over a clean open file. The canvas stays intact and the parse-error banner appears. Writing valid JSON clears the banner and reloads.
 
 ### 9.4 Plugin checks
 
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/gregoire.excalidraw
+omarchy plugin validate ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 qmllint -I "$OMARCHY_PATH/shell" Plugin.qml Service.qml
 ```
 
@@ -768,7 +768,7 @@ These points were open in the approved outline. This spec fixes them so implemen
 - `Service.qml` is the service entry point. `Plugin.qml` is the panel entry point. Both kinds are required by the manifest.
 - The panel is a summon shim. The host process owns the visible window.
 - One host process owns one window. The service focuses an existing window when the canonical path is already open.
-- Plugin-to-host control uses a user-only Unix socket and a theme JSON file under `$XDG_RUNTIME_DIR/gregoire.excalidraw/`. No TCP port is used.
+- Plugin-to-host control uses a user-only Unix socket and a theme JSON file under `$XDG_RUNTIME_DIR/gfaurobert.excalidraw-offline/`. No TCP port is used.
 - A missing open path is an error. The plugin does not create the file.
 - `Ctrl+W` returns to the start screen. `Ctrl+Q` quits the host process.
 - After **Cancel** on a dirty conflict, autosave stays paused until explicit Save or Reload.

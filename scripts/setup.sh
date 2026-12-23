@@ -187,7 +187,7 @@ if [[ "${MODE}" == "install-desktop" ]]; then
   exit 0
 fi
 
-LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}/gregoire.excalidraw"
+LOCK_DIR="${XDG_RUNTIME_DIR:-/tmp}/gfaurobert.excalidraw-offline"
 mkdir -p "${LOCK_DIR}"
 exec 9>"${LOCK_DIR}/setup.lock"
 if ! flock -n 9; then
@@ -200,7 +200,7 @@ launch_requested() {
   command -v omarchy-shell >/dev/null 2>&1 || return 0
   case "${LAUNCH_ACTION}" in
     start)
-      omarchy-shell shell summon gregoire.excalidraw '' >/dev/null 2>&1 || true
+      omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
       ;;
     new)
       omarchy-shell excalidraw new >/dev/null 2>&1 || true
@@ -209,7 +209,7 @@ launch_requested() {
       if [[ -n "${LAUNCH_PATH}" ]]; then
         omarchy-shell excalidraw open "${LAUNCH_PATH}" >/dev/null 2>&1 || true
       else
-        omarchy-shell shell summon gregoire.excalidraw '' >/dev/null 2>&1 || true
+        omarchy-shell shell summon gfaurobert.excalidraw-offline '' >/dev/null 2>&1 || true
       fi
       ;;
   esac

@@ -25,7 +25,11 @@ bool writeJsonFile(const QString &path, const QJsonObject &object, QString *erro
 }  // namespace
 
 QString defaultConfigDir() {
-  return QDir::homePath() + "/.config/gregoire.excalidraw";
+  const QString dir = QDir::homePath() + "/.config/gfaurobert.excalidraw-offline";
+  // Earlier builds used the plugin's previous id as the config directory.
+  const QString previous = QDir::homePath() + "/.config/gregoire.excalidraw";
+  if (!QFileInfo::exists(dir) && QFileInfo(previous).isDir()) QDir().rename(previous, dir);
+  return dir;
 }
 
 QString legacyConfigDir() {

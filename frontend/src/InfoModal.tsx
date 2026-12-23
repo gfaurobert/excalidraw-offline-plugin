@@ -44,13 +44,13 @@ export function InfoModal({ open, onClose }: InfoModalProps) {
         <div className="exoff-modal-body">
           <div className="exoff-info-grid">
             <span className="exoff-info-label">Plugin</span>
-            <span>gregoire.excalidraw v{info?.pluginVersion ?? "0.1.0"}</span>
+            <span>gfaurobert.excalidraw-offline v{info?.pluginVersion ?? "0.1.0"}</span>
             <span className="exoff-info-label">Excalidraw</span>
             <span>@excalidraw/excalidraw {info?.excalidrawVersion ?? "0.18.0-6917251"}</span>
             <span className="exoff-info-label">Runtime</span>
             <span>{info?.runtime ?? "Qt6 WebEngine + Omarchy QuickShell"} (Qt {info?.qtVersion ?? "6"})</span>
             <span className="exoff-info-label">Config</span>
-            <span className="exoff-mono-wrap">{info?.configDir ?? "~/.config/gregoire.excalidraw"}</span>
+            <span className="exoff-mono-wrap">{info?.configDir ?? "~/.config/gfaurobert.excalidraw-offline"}</span>
           </div>
           <div className="exoff-info-tip">
             <strong>Assets &amp; Live Reload</strong>

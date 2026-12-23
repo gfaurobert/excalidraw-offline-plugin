@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Port `excalidraw-offline-bin` into the native Omarchy QuickShell plugin `gregoire.excalidraw`, so a person and an AI agent can edit the same local `.excalidraw` files with live reload, Omarchy theming, and `@excalidraw/cli` renders.
+**Goal:** Port `excalidraw-offline-bin` into the native Omarchy QuickShell plugin `gfaurobert.excalidraw-offline`, so a person and an AI agent can edit the same local `.excalidraw` files with live reload, Omarchy theming, and `@excalidraw/cli` renders.
 
 **Architecture:** `omarchy-shell` loads `Service.qml` and the summon shim `Plugin.qml`. Each canvas is a separate out-of-process Qt6 WebEngine host (`omarchy-excalidraw`) because stock Quickshell `0.3.2` constructs `QGuiApplication` with `argc = 0` and `WebEngineView` then SIGABRTs the shell (`quickshell-mirror/quickshell#1393`). The host serves the React frontend and sibling `assets/` over `exoff://`, talks to the page through `QWebChannel` object `exoffBridge`, and talks to the service over a user-only Unix socket. Agents render with `bin/excalidraw` and never need a window.
 
@@ -12,7 +12,7 @@
 
 - Linux on Omarchy only. Drop macOS, Windows, the Tauri shell, the Rust Axum localhost server, every `/api/*` HTTP route, the `excalidraw-offline` headless CLI, in-app Skills/Runtime/Assets/About menus, Excalidraw+ login, cloud scenes, comments, `excalidraw mcp`, OS file associations, real-time multiplayer, embedding `WebEngineView` inside `omarchy-shell`, and crash-recovery journals.
 - Target stock Omarchy Quickshell `0.3.2` (revision `2b4501a2`). The WebEngine window runs out of process. `omarchy-shell` stays the single Quickshell process.
-- Plugin id, installed folder name, and config directory name are `gregoire.excalidraw`. Host binary name is `omarchy-excalidraw`. Hyprland `app_id` is `omarchy-excalidraw`. IPC target is `excalidraw`.
+- Plugin id, installed folder name, and config directory name are `gfaurobert.excalidraw-offline`. Host binary name is `omarchy-excalidraw`. Hyprland `app_id` is `omarchy-excalidraw`. IPC target is `excalidraw`.
 - `manifest.json` uses `schemaVersion: 1`, `kinds: ["panel", "service"]`, `keepLoaded: true`, `entryPoints.panel = Plugin.qml`, `entryPoints.service = Service.qml`.
 - Frontend packages are the latest compatible React 19, `@excalidraw/excalidraw`, and Vite at implementation time, installed with `pnpm` and pinned in `frontend/pnpm-lock.yaml`. As of the spec, published `@excalidraw/excalidraw` is `0.18.1`.
 - `@excalidraw/cli` is pinned to `1.4.0`. The CLI requires Node.js 22 or newer and a local Chromium-family browser.
@@ -20,7 +20,7 @@
 - No TCP port. Frontend I/O goes through `exoffBridge`. Assets and the frontend load from `exoff://app` and `exoff://asset`.
 - Atomic writes use temp name `.<basename>.<pid>.tmp` in the destination directory, flush, `fsync`, rename, then `fsync` the directory.
 - Autosave debounce is 1.5 seconds and runs only after the drawing has a path. Watcher events coalesce for 150 ms.
-- Recent files live at `~/.config/gregoire.excalidraw/recent.json` (at most 10 paths). Library lives at `~/.config/gregoire.excalidraw/library.excalidrawlib`. Migration marker is `~/.config/gregoire.excalidraw/migrated`. Runtime sockets and theme JSON live under `$XDG_RUNTIME_DIR/gregoire.excalidraw/`.
+- Recent files live at `~/.config/gfaurobert.excalidraw-offline/recent.json` (at most 10 paths). Library lives at `~/.config/gfaurobert.excalidraw-offline/library.excalidrawlib`. Migration marker is `~/.config/gfaurobert.excalidraw-offline/migrated`. Runtime sockets and theme JSON live under `$XDG_RUNTIME_DIR/gfaurobert.excalidraw-offline/`.
 - A missing open path is an error. The plugin does not create the file. Callers pass an absolute path.
 - `Ctrl+W` returns to the start screen. `Ctrl+Q` quits the host process. Reload on a dirty canvas shows the conflict prompt and does not autosave first. After Cancel on a dirty conflict, autosave stays paused until explicit Save or Reload.
 - Live reload preserves pan and zoom. The first open scrolls to content. A theme change updates chrome and does not mark the drawing dirty.
@@ -126,7 +126,7 @@ docs/superpowers/plans/2026-12-21-excalidraw-omarchy-plugin.md
 | `PayloadParse.js` | Summon payload parser used by `Plugin.qml` and Node tests. |
 | `WindowMap.js` | Pure spawn/focus/rekey decisions used by `Service.qml` and Node tests. |
 | `bin/excalidraw` | Wrapper that execs the pinned `@excalidraw/cli` runtime. |
-| `scripts/install.sh` | Build, then place the plugin at `~/.config/omarchy/plugins/gregoire.excalidraw`. |
+| `scripts/install.sh` | Build, then place the plugin at `~/.config/omarchy/plugins/gfaurobert.excalidraw-offline`. |
 | `scripts/cli-smoke.sh` | PNG, SVG, and Mermaid smoke tests against `bin/excalidraw`. |
 | `host/CMakeLists.txt` | Builds `exoff_core`, CTest binaries, and `omarchy-excalidraw`. |
 | `host/src/scene_io.*` | Atomic writes, SHA-256, scene read/write, asset confinement. |
@@ -601,7 +601,7 @@ Create `tests/fixtures/scene-missing-asset.excalidraw`:
 {
   "type": "excalidraw",
   "version": 2,
-  "source": "gregoire.excalidraw",
+  "source": "gfaurobert.excalidraw-offline",
   "elements": [
     {
       "id": "img1",
@@ -632,7 +632,7 @@ Create `tests/fixtures/scene-escape-asset.excalidraw`:
 {
   "type": "excalidraw",
   "version": 2,
-  "source": "gregoire.excalidraw",
+  "source": "gfaurobert.excalidraw-offline",
   "elements": [],
   "appState": {},
   "files": {
@@ -833,7 +833,7 @@ private slots:
     const auto obj = QJsonDocument::fromJson(disk).object();
     QCOMPARE(obj.value("type").toString(), QString("excalidraw"));
     QCOMPARE(obj.value("version").toInt(), 2);
-    QCOMPARE(obj.value("source").toString(), QString("gregoire.excalidraw"));
+    QCOMPARE(obj.value("source").toString(), QString("gfaurobert.excalidraw-offline"));
     QVERIFY(!obj.value("appState").toObject().contains("collaborators"));
     QVERIFY(!obj.value("files").toObject().value("fileaaa").toObject().contains("dataURL"));
     QCOMPARE(obj.value("files").toObject().value("fileaaa").toObject().value("path").toString(),
@@ -1319,7 +1319,7 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
   QJsonObject out;
   out.insert("type", "excalidraw");
   out.insert("version", 2);
-  out.insert("source", "gregoire.excalidraw");
+  out.insert("source", "gfaurobert.excalidraw-offline");
   out.insert("elements", scene.value("elements").toArray());
   out.insert("appState", appState);
   out.insert("files", filesOut);
@@ -1384,7 +1384,7 @@ bool writeJsonFile(const QString &path, const QJsonObject &object, QString *erro
 }  // namespace
 
 QString defaultConfigDir() {
-  return QDir::homePath() + "/.config/gregoire.excalidraw";
+  return QDir::homePath() + "/.config/gfaurobert.excalidraw-offline";
 }
 
 QString legacyConfigDir() {
@@ -2533,7 +2533,7 @@ Create `frontend/package.json`:
 
 ```json
 {
-  "name": "gregoire-excalidraw-frontend",
+  "name": "excalidraw-offline-frontend",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -3959,7 +3959,7 @@ Create `manifest.json`:
 ```json
 {
   "schemaVersion": 1,
-  "id": "gregoire.excalidraw",
+  "id": "gfaurobert.excalidraw-offline",
   "name": "Excalidraw",
   "version": "0.1.0",
   "author": "Gregor Faurobert",
@@ -4032,7 +4032,7 @@ Item {
         return decodeURIComponent(url.replace("file://", "")).replace(/\/$/, "")
     }
     property string hostBinary: pluginDir + "/host/build/omarchy-excalidraw"
-    property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gregoire.excalidraw"
+    property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gfaurobert.excalidraw-offline"
     property string themeFile: runtimeDir + "/theme.json"
     property var windowMap: ({})
     property var pathAlias: ({})
@@ -4042,7 +4042,7 @@ Item {
     property var sessions: []
 
     function logError(message) {
-        console.warn("gregoire.excalidraw: " + message)
+        console.warn("gfaurobert.excalidraw-offline: " + message)
     }
 
     function fileReadable(path) {
@@ -4499,7 +4499,7 @@ Create `cli/package.json`:
 
 ```json
 {
-  "name": "gregoire-excalidraw-cli",
+  "name": "excalidraw-offline-cli",
   "private": true,
   "version": "0.1.0",
   "dependencies": {
@@ -4594,7 +4594,7 @@ Create `scripts/install.sh`:
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEST="${HOME}/.config/omarchy/plugins/gregoire.excalidraw"
+DEST="${HOME}/.config/omarchy/plugins/gfaurobert.excalidraw-offline"
 
 make -C "$ROOT" build
 
@@ -4617,7 +4617,7 @@ if command -v omarchy-shell >/dev/null 2>&1; then
 fi
 
 echo "plugin ready at ${DEST}"
-echo "enable with: omarchy plugin enable gregoire.excalidraw"
+echo "enable with: omarchy plugin enable gfaurobert.excalidraw-offline"
 ```
 
 When the checkout is already `$DEST`, `scripts/install.sh` builds in place and does not copy the tree onto itself. When the checkout lives elsewhere, both the default install and `--dev` copy the built tree to `$DEST`. `node_modules` stays out of the installed tree. `host/build/omarchy-excalidraw` is copied because the service launches that path.
@@ -4651,7 +4651,7 @@ SOFTWARE.
 Replace `README.md` with:
 
 ```markdown
-# gregoire.excalidraw
+# gfaurobert.excalidraw-offline
 
 Local Excalidraw drawings for Omarchy. A person edits in a desktop window. An agent writes the same `.excalidraw` file and renders PNG or SVG with the packaged CLI. The open window follows those writes.
 
@@ -4679,14 +4679,14 @@ Development or local install:
 ```bash
 scripts/install.sh --dev
 omarchy-shell shell rescanPlugins
-omarchy plugin enable gregoire.excalidraw
+omarchy plugin enable gfaurobert.excalidraw-offline
 ```
 
 Later distribution install:
 
 ```bash
 omarchy plugin add <git-url> --enable
-cd ~/.config/omarchy/plugins/gregoire.excalidraw
+cd ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 scripts/install.sh
 ```
 
@@ -4695,14 +4695,14 @@ scripts/install.sh
 Validate the installed tree:
 
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/gregoire.excalidraw
+omarchy plugin validate ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 ```
 
 ## Open a drawing
 
 ```bash
-omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'
-omarchy-shell shell summon gregoire.excalidraw ''
+omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"/abs/path/diagram.excalidraw"}'
+omarchy-shell shell summon gfaurobert.excalidraw-offline ''
 omarchy-shell excalidraw open /abs/path/diagram.excalidraw
 omarchy-shell excalidraw new
 omarchy-shell excalidraw reload /abs/path/diagram.excalidraw
@@ -4728,7 +4728,7 @@ The GUI window is not required for CLI render.
 The plugin does not write Hyprland bindings. Example:
 
 ```lua
-o.bind("SUPER + D", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gregoire.excalidraw ''"))
+o.bind("SUPER + D", "Excalidraw", hl.dsp.exec_cmd("omarchy-shell shell summon gfaurobert.excalidraw-offline ''"))
 ```
 
 ## Tests
@@ -4764,8 +4764,8 @@ If CLI smoke tests fail because no Chromium-family browser is installed, install
 On the Omarchy T490, after `scripts/install.sh --dev`:
 
 ```bash
-omarchy plugin validate ~/.config/omarchy/plugins/gregoire.excalidraw
-qmllint -I "$OMARCHY_PATH/shell" ~/.config/omarchy/plugins/gregoire.excalidraw/Plugin.qml ~/.config/omarchy/plugins/gregoire.excalidraw/Service.qml
+omarchy plugin validate ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
+qmllint -I "$OMARCHY_PATH/shell" ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline/Plugin.qml ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline/Service.qml
 ```
 
 Expected: both commands succeed. The installed folder contains no symlinks.
@@ -4778,7 +4778,7 @@ Run these on the Omarchy ThinkPad T490 against stock Quickshell 0.3.2. Record pa
 2. Agent external write, clean canvas: replace the open file with a different valid drawing via atomic rename. The window reloads in place and keeps pan and zoom.
 3. Agent external write, dirty canvas: edit the canvas so it is dirty, then replace the file. The non-blocking prompt appears. **Reload & discard** loads the disk file. Repeat and choose **Keep mine & save**; the disk file then matches the canvas. Repeat and choose **Cancel**; the canvas stays dirty and autosave does not overwrite the disk file.
 4. Live Omarchy theme switch: change the Omarchy theme while a window is open. The start screen or header colors and the Excalidraw theme update without restarting the window.
-5. IPC summon and focus: `omarchy-shell shell summon gregoire.excalidraw '{"path":"..."}'` opens the file. Summoning the same path again focuses the existing window and `omarchy-shell excalidraw list` still shows one entry for that path. An empty summon opens the start screen.
+5. IPC summon and focus: `omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"..."}'` opens the file. Summoning the same path again focuses the existing window and `omarchy-shell excalidraw list` still shows one entry for that path. An empty summon opens the start screen.
 6. Host crash isolation: kill the host process. The shell and bar stay up. Summoning the same file opens a new window.
 7. Corrupt external write: write invalid JSON over a clean open file. The canvas stays intact and the parse-error banner appears. Writing valid JSON clears the banner and reloads.
 

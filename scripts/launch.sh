@@ -18,7 +18,7 @@ if "$SETUP" --check; then
   if [[ -n "$target" ]]; then
     exec omarchy-shell excalidraw open "$target"
   fi
-  exec omarchy-shell shell summon gregoire.excalidraw ''
+  exec omarchy-shell shell summon gfaurobert.excalidraw-offline ''
 fi
 
 setup_args=(--launch-action start)

@@ -16,7 +16,7 @@ Item {
     property string setupScript: pluginDir + "/scripts/setup.sh"
     property bool setupReady: false
     property var pendingLaunch: null
-    property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gregoire.excalidraw"
+    property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gfaurobert.excalidraw-offline"
     property string themeFile: runtimeDir + "/theme.json"
     property var windowMap: ({})
     property var pathAlias: ({})
@@ -31,7 +31,7 @@ Item {
     onSystemFontFamilyChanged: root.writeThemeFile()
 
     function logError(message) {
-        console.warn("gregoire.excalidraw: " + message)
+        console.warn("gfaurobert.excalidraw-offline: " + message)
     }
 
     function fileReadable(path) {

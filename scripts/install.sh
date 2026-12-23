@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEST="${HOME}/.config/omarchy/plugins/gregoire.excalidraw"
+DEST="${HOME}/.config/omarchy/plugins/gfaurobert.excalidraw-offline"
 
 make -C "$ROOT" build
 
@@ -28,4 +28,4 @@ if command -v omarchy-shell >/dev/null 2>&1; then
 fi
 
 echo "plugin ready at ${DEST}"
-echo "enable with: omarchy plugin enable gregoire.excalidraw"
+echo "enable with: omarchy plugin enable gfaurobert.excalidraw-offline"

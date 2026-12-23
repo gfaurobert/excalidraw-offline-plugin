@@ -53,7 +53,7 @@ If you prefer to build from source yourself (or set `EXOFF_FORCE_LOCAL_BUILD=1`)
 ```bash
 sudo pacman -S --needed qt6-webengine
 mise use -g pnpm
-cd ~/.config/omarchy/plugins/gregoire.excalidraw
+cd ~/.config/omarchy/plugins/gfaurobert.excalidraw-offline
 scripts/install.sh          # builds the Qt host, frontend, and bundled CLI
 ```
 
@@ -64,7 +64,7 @@ Open the app launcher with `Super+Space` and type **Excalidraw**. The launcher e
 You can also start it from a terminal, which is also the quickest way to finish the one-time setup:
 
 ```bash
-~/.config/omarchy/plugins/gregoire.excalidraw/scripts/launch.sh [drawing.excalidraw]
+~/.config/omarchy/plugins/gfaurobert.excalidraw-offline/scripts/launch.sh [drawing.excalidraw]
 ```
 
 On a fresh install this registers the launcher entry and file association, runs the first-time setup (see above) in your terminal, and then opens Excalidraw Offline. Later runs just open the app or the given drawing.
@@ -74,7 +74,7 @@ On a fresh install this registers the launcher entry and file association, runs 
 The plugin never touches your Hyprland bindings. To bind a key, pick one that is free on your setup (check with `omarchy menu keybindings --print`) and add this to `~/.config/hypr/bindings.lua`, replacing `SUPER + ALT + E` with your key:
 
 ```lua
-o.bind("SUPER + ALT + E", "Excalidraw Offline", os.getenv("HOME") .. "/.config/omarchy/plugins/gregoire.excalidraw/scripts/launch.sh")
+o.bind("SUPER + ALT + E", "Excalidraw Offline", os.getenv("HOME") .. "/.config/omarchy/plugins/gfaurobert.excalidraw-offline/scripts/launch.sh")
 ```
 
 Hyprland picks the change up when you save the file (or run "hyprctl reload"). To bind a key that Omarchy already uses, unbind it first with `hl.unbind("SUPER + ALT + E")`.
@@ -104,8 +104,8 @@ omarchy-shell excalidraw new                               # new untitled canvas
 omarchy-shell excalidraw reload ~/Notes/diagram.excalidraw # force reload from disk
 omarchy-shell excalidraw list                              # open windows as JSON
 
-omarchy-shell shell summon gregoire.excalidraw ''                          # start screen
-omarchy-shell shell summon gregoire.excalidraw '{"path":"/abs/path/diagram.excalidraw"}'
+omarchy-shell shell summon gfaurobert.excalidraw-offline ''                          # start screen
+omarchy-shell shell summon gfaurobert.excalidraw-offline '{"path":"/abs/path/diagram.excalidraw"}'
 ```
 
 Paths must point to an existing file; the plugin does not create it.
@@ -115,7 +115,7 @@ Paths must point to an existing file; the plugin does not create it.
 `bin/excalidraw` wraps a pinned `@excalidraw/cli` and works without the GUI:
 
 ```bash
-EXC=~/.config/omarchy/plugins/gregoire.excalidraw/bin/excalidraw
+EXC=~/.config/omarchy/plugins/gfaurobert.excalidraw-offline/bin/excalidraw
 
 $EXC render drawing.excalidraw --out drawing.png      # or .svg
 $EXC render deck.excalidraw --all-frames --out slides/

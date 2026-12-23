@@ -87,7 +87,7 @@ int main(int argc, char *argv[]) {
   const QString themeFilePath = parser.value(themeOpt);
   theme.loadFile(themeFilePath);
   const QString omarchyCurrentDir = QDir::homePath() + QStringLiteral("/.local/state/omarchy/current");
-  const bool isDefaultRuntimeTheme = themeFilePath.endsWith(QStringLiteral("/gregoire.excalidraw/theme.json"));
+  const bool isDefaultRuntimeTheme = themeFilePath.endsWith(QStringLiteral("/gfaurobert.excalidraw-offline/theme.json"));
   theme.watchOmarchyStateDir(omarchyCurrentDir, isDefaultRuntimeTheme);
   ControlSocket socket;
   if (!socket.listen(parser.value(socketOpt))) {

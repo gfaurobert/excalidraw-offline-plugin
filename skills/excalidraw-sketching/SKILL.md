@@ -10,7 +10,7 @@ description: >-
 
 # Excalidraw Offline (Omarchy Plugin) — agent guide
 
-**Excalidraw Offline** (`gregoire.excalidraw`) is a **Linux / Omarchy** QuickShell
+**Excalidraw Offline** (`gfaurobert.excalidraw-offline`) is a **Linux / Omarchy** QuickShell
 plugin backed by an out-of-process Qt6 WebEngine host (`omarchy-excalidraw`).
 It runs upstream `@excalidraw/excalidraw` completely offline (local bundled
 fonts, native Qt file dialogs, automatic Omarchy theme syncing, and live file
@@ -48,7 +48,7 @@ symlink):
 - **Super+E** runs or raises Excalidraw Offline (focuses an existing
   `omarchy-excalidraw` window if open, otherwise summons the plugin).
 - Cold start shows **New / Open / Recent** (up to 10 MRU paths stored in
-  `~/.config/gregoire.excalidraw/recent.json`).
+  `~/.config/gfaurobert.excalidraw-offline/recent.json`).
 
 ### Command Palette & Shortcuts
 
@@ -138,7 +138,7 @@ After create/update: give the human the path and open or reload it via
 {
   "type": "excalidraw",
   "version": 2,
-  "source": "gregoire.excalidraw",
+  "source": "gfaurobert.excalidraw-offline",
   "elements": [],
   "appState": {
     "viewBackgroundColor": "#ffffff",
@@ -158,7 +158,7 @@ Pretty-print with 2 spaces + trailing newline. Element/label rules:
 The plugin ships a self-contained `@excalidraw/cli` wrapper at:
 
 ```bash
-EXCALIDRAW_CLI="$HOME/.config/omarchy/plugins/gregoire.excalidraw/bin/excalidraw"
+EXCALIDRAW_CLI="$HOME/.config/omarchy/plugins/gfaurobert.excalidraw-offline/bin/excalidraw"
 ```
 
 Free, offline, no Excalidraw+ login needed for local commands:

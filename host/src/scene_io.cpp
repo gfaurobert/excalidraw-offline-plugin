@@ -234,7 +234,7 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
   QJsonObject out;
   out.insert("type", "excalidraw");
   out.insert("version", 2);
-  out.insert("source", "gregoire.excalidraw");
+  out.insert("source", "gfaurobert.excalidraw-offline");
   out.insert("elements", scene.value("elements").toArray());
   out.insert("appState", appState);
   out.insert("files", filesOut);

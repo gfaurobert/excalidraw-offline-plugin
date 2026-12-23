@@ -110,5 +110,5 @@ jobs:
               "/tmp/release-out/${ASSET}.sha256" \
               --target "${GITHUB_SHA}" \
               --title "Excalidraw Offline v${VERSION} (${SHORT_SHA})" \
-              --notes "Prebuilt Arch Linux (x86_64) artifacts for Omarchy plugin gregoire.excalidraw at commit ${SHORT_SHA}."
+              --notes "Prebuilt Arch Linux (x86_64) artifacts for Omarchy plugin gfaurobert.excalidraw-offline at commit ${SHORT_SHA}."
           fi

@@ -103,7 +103,7 @@ private slots:
     const auto obj = QJsonDocument::fromJson(disk).object();
     QCOMPARE(obj.value("type").toString(), QString("excalidraw"));
     QCOMPARE(obj.value("version").toInt(), 2);
-    QCOMPARE(obj.value("source").toString(), QString("gregoire.excalidraw"));
+    QCOMPARE(obj.value("source").toString(), QString("gfaurobert.excalidraw-offline"));
     QVERIFY(!obj.value("appState").toObject().contains("collaborators"));
     QVERIFY(!obj.value("files").toObject().value("fileaaa").toObject().contains("dataURL"));
     QCOMPARE(obj.value("files").toObject().value("fileaaa").toObject().value("path").toString(),
