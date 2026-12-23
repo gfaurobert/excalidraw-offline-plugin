@@ -168,8 +168,12 @@ Item {
     }
 
     function ensureSetup(action, path) {
-        if (root.setupReady && root.fileReadable(root.hostBinary))
+        if (root.setupReady && root.fileReadable(root.hostBinary)) {
+            // Consume one-shot verified state so subsequent spawns after
+            // omarchy plugin update always re-check .setup-stamp vs git HEAD.
+            root.setupReady = false
             return true
+        }
         root.pendingLaunch = { action: action, path: path || "" }
         if (!setupCheckProc.running)
             setupCheckProc.running = true
