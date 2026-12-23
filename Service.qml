@@ -24,6 +24,7 @@ Item {
     property bool hasGoodTheme: false
     property int nextSessionId: 1
     property var sessions: []
+    property int maxDrawingBytes: 67108864
     property string detectedFontFamily: ""
     property string systemFontFamily: (root.shell && root.shell.bar && root.shell.bar.fontFamily)
         ? String(root.shell.bar.fontFamily)
@@ -41,8 +42,13 @@ Item {
             probe.path = ""
         probe.path = path
         try {
-            probe.text()
-            return probe.loaded
+            if (!probe.loaded)
+                return false
+            if (probe.size > root.maxDrawingBytes) {
+                root.logError("drawing exceeds size limit (" + probe.size + " bytes): " + path)
+                return false
+            }
+            return true
         } catch (error) {
             return false
         }

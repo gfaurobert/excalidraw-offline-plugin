@@ -1,4 +1,6 @@
 #include "file_watch.h"
+
+#include "exoff_limits.h"
 #include "scene_io.h"
 
 #include <QDir>
@@ -73,9 +75,9 @@ void FileWatch::decide() {
   if (pendingPath_ == assets || pendingPath_.startsWith(assets + "/")) {
     emit assetChanged(pendingPath_);
   }
-  QFile file(documentPath_);
-  if (!file.open(QIODevice::ReadOnly)) return;
-  const QByteArray bytes = file.readAll();
+  QString readError;
+  const QByteArray bytes = exoff::readFileBounded(documentPath_, exoff::kMaxDrawingBytes, &readError);
+  if (!readError.isEmpty() && bytes.isEmpty()) return;
   if (bytes.isEmpty()) {
     if (emptyRetries_ < 5) {
       emptyRetries_ += 1;

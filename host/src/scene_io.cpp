@@ -1,5 +1,7 @@
 #include "scene_io.h"
 
+#include "exoff_limits.h"
+
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
@@ -8,10 +10,39 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <fcntl.h>
 #include <unistd.h>
 
 namespace exoff {
+
+QByteArray readFileBounded(const QString &path, qint64 maxBytes, QString *error) {
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly)) {
+    if (error) *error = file.errorString();
+    return {};
+  }
+  if (maxBytes >= 0 && file.size() > maxBytes) {
+    if (error) *error = QString("file exceeds %1 byte limit").arg(maxBytes);
+    return {};
+  }
+  QByteArray out;
+  out.reserve(static_cast<int>(qMin(file.size(), maxBytes >= 0 ? maxBytes : file.size())));
+  while (!file.atEnd()) {
+    const QByteArray chunk = file.read(1 << 20);
+    if (chunk.isEmpty() && file.error() != QFile::NoError) {
+      if (error) *error = file.errorString();
+      return {};
+    }
+    out += chunk;
+    if (maxBytes >= 0 && out.size() > maxBytes) {
+      if (error) *error = QString("file exceeds %1 byte limit").arg(maxBytes);
+      return {};
+    }
+  }
+  return out;
+}
+
 namespace {
 
 bool fsyncFd(int fd) {
@@ -26,13 +57,18 @@ bool fsyncDirectory(const QString &dirPath) {
   return ok;
 }
 
-QByteArray readFile(const QString &path, QString *error) {
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
-    if (error) *error = file.errorString();
-    return {};
-  }
-  return file.readAll();
+QByteArray readFile(const QString &path, qint64 maxBytes, QString *error) {
+  return readFileBounded(path, maxBytes, error);
+}
+
+QString rootCanonicalDir(const QString &root) {
+  const QString canonical = QFileInfo(root).canonicalFilePath();
+  return canonical.isEmpty() ? QDir(root).absolutePath() : canonical;
+}
+
+bool isUnderRoot(const QString &rootCanonical, const QString &candidateCanonical) {
+  if (candidateCanonical == rootCanonical) return true;
+  return candidateCanonical.startsWith(rootCanonical + QLatin1Char('/'));
 }
 
 QString dataUrlFromBytes(const QString &mimeType, const QByteArray &bytes) {
@@ -70,17 +106,68 @@ QString mimeExtension(const QString &mimeType) {
   return "bin";
 }
 
+bool isSafeAssetId(const QString &id) {
+  if (id.isEmpty() || id.size() > kMaxAssetIdLength) return false;
+  static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9._-]+$"));
+  return re.match(id).hasMatch();
+}
+
 bool confinePath(const QString &root, const QString &candidate, QString *resolved, QString *error) {
-  const QString cleanRoot = QDir(root).absolutePath();
-  if (candidate.contains("..")) {
-    if (error) *error = "path contains ..";
+  if (candidate.isEmpty()) {
+    if (error) *error = QStringLiteral("empty path");
     return false;
   }
-  const QString joined = QDir::isAbsolutePath(candidate) ? QDir::cleanPath(candidate)
-                                                        : QDir(cleanRoot).absoluteFilePath(candidate);
-  const QString clean = QDir::cleanPath(joined);
-  if (clean != cleanRoot && !clean.startsWith(cleanRoot + "/")) {
-    if (error) *error = "path escapes root";
+  if (QDir::isAbsolutePath(candidate) || candidate.contains(QLatin1String(".."))) {
+    if (error) *error = candidate.contains(QLatin1String("..")) ? QStringLiteral("path contains ..")
+                                                               : QStringLiteral("absolute path not allowed");
+    return false;
+  }
+
+  const QString rootCanonical = rootCanonicalDir(root);
+  QStringList parts = candidate.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+  QString cursor = rootCanonical;
+  for (const QString &part : parts) {
+    if (part == QLatin1String(".") || part.contains(QLatin1String(".."))) {
+      if (error) *error = QStringLiteral("invalid path segment");
+      return false;
+    }
+    cursor = cursor + QLatin1Char('/') + part;
+    QFileInfo info(cursor);
+    if (!info.exists()) continue;
+    if (info.isSymLink()) {
+      QString linkCanon = QFileInfo(info.symLinkTarget()).canonicalFilePath();
+      if (linkCanon.isEmpty()) {
+        const QString combined = QFileInfo(info.absolutePath()).absoluteFilePath() + QLatin1Char('/') + info.symLinkTarget();
+        linkCanon = QFileInfo(combined).canonicalFilePath();
+      }
+      if (linkCanon.isEmpty() || !isUnderRoot(rootCanonical, linkCanon)) {
+        if (error) *error = QStringLiteral("symlink escapes root");
+        return false;
+      }
+      cursor = linkCanon;
+      continue;
+    }
+    const QString canon = info.canonicalFilePath();
+    if (canon.isEmpty() || !isUnderRoot(rootCanonical, canon)) {
+      if (error) *error = QStringLiteral("path escapes root");
+      return false;
+    }
+    cursor = canon;
+  }
+
+  const QString clean = QDir::cleanPath(cursor);
+  QFileInfo finalInfo(clean);
+  const QString finalCanon = finalInfo.canonicalFilePath();
+  if (!finalCanon.isEmpty()) {
+    if (!isUnderRoot(rootCanonical, finalCanon)) {
+      if (error) *error = QStringLiteral("path escapes root");
+      return false;
+    }
+    if (resolved) *resolved = finalCanon;
+    return true;
+  }
+  if (!isUnderRoot(rootCanonical, clean)) {
+    if (error) *error = QStringLiteral("path escapes root");
     return false;
   }
   if (resolved) *resolved = clean;
@@ -124,9 +211,13 @@ bool atomicWrite(const QString &destPath, const QByteArray &bytes, QString *erro
 SceneReadResult readScene(const QString &path) {
   SceneReadResult result;
   QString error;
-  const QByteArray bytes = readFile(path, &error);
-  if (bytes.isEmpty() && !QFileInfo::exists(path)) {
-    result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
+  const QByteArray bytes = readFile(path, kMaxDrawingBytes, &error);
+  if (bytes.isEmpty()) {
+    if (!QFileInfo::exists(path)) {
+      result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
+    } else {
+      result.error = error.isEmpty() ? QString("cannot read %1").arg(path) : error;
+    }
     return result;
   }
   QJsonParseError parseError;
@@ -156,7 +247,7 @@ SceneReadResult readScene(const QString &path) {
       continue;
     }
     QString readError;
-    const QByteArray assetBytes = readFile(resolved, &readError);
+    const QByteArray assetBytes = readFile(resolved, kMaxAssetBytes, &readError);
     if (!readError.isEmpty() && assetBytes.isEmpty()) {
       warnings.append(QString("unreadable asset %1").arg(relative));
       continue;
@@ -199,6 +290,10 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
   for (auto it = files.begin(); it != files.end(); ++it) {
     QJsonObject entry = it.value().toObject();
     const QString id = entry.value("id").toString(it.key());
+    if (!isSafeAssetId(id)) {
+      result.error = QString("unsafe asset id %1").arg(id);
+      return result;
+    }
     const QString mime = entry.value("mimeType").toString("application/octet-stream");
     QByteArray assetBytes;
     QString decodedMime = mime;
@@ -215,12 +310,26 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
         return result;
       }
       QString readError;
-      assetBytes = readFile(resolved, &readError);
+      assetBytes = readFile(resolved, kMaxAssetBytes, &readError);
+      if (!readError.isEmpty() && assetBytes.isEmpty()) {
+        result.error = readError;
+        return result;
+      }
+    }
+    if (assetBytes.size() > kMaxAssetBytes) {
+      result.error = QString("asset %1 exceeds size limit").arg(id);
+      return result;
     }
     const QString ext = mimeExtension(decodedMime.isEmpty() ? mime : decodedMime);
     const QString relative = QString("assets/%1.%2").arg(id, ext);
+    QString assetResolved;
+    QString confineError;
+    if (!confinePath(drawingDir, relative, &assetResolved, &confineError)) {
+      result.error = confineError;
+      return result;
+    }
     QString writeError;
-    if (!QDir().mkpath(assetsDir) || !atomicWrite(drawingDir + "/" + relative, assetBytes, &writeError)) {
+    if (!QDir().mkpath(assetsDir) || !atomicWrite(assetResolved, assetBytes, &writeError)) {
       result.error = writeError.isEmpty() ? QString("failed to write asset %1").arg(id) : writeError;
       return result;
     }
@@ -253,7 +362,7 @@ SceneWriteResult writeScene(const QString &path, const QByteArray &sceneJson) {
 SceneWriteResult autosaveScene(const QString &path, const QByteArray &sceneJson, const QString &lastWrittenSha256) {
   SceneWriteResult result;
   QString error;
-  const QByteArray disk = readFile(path, &error);
+  const QByteArray disk = readFile(path, kMaxDrawingBytes, &error);
   if (!disk.isEmpty() || QFileInfo::exists(path)) {
     const QString diskHash = sha256Hex(disk);
     if (!lastWrittenSha256.isEmpty() && diskHash != lastWrittenSha256) {

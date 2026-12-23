@@ -112,6 +112,38 @@ private slots:
     QCOMPARE(written.sha256, exoff::sha256Hex(disk));
   }
 
+  void writeSceneRejectsUnsafeAssetId() {
+    QTemporaryDir dir;
+    const QString dest = dir.path() + "/drawing.excalidraw";
+    const QByteArray scene = R"({
+      "elements": [],
+      "appState": {},
+      "files": {
+        "../evil": {
+          "id": "../evil",
+          "mimeType": "image/png",
+          "dataURL": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "created": 1
+        }
+      }
+    })";
+    const auto written = exoff::writeScene(dest, scene);
+    QVERIFY(!written.ok);
+    QVERIFY(written.error.contains("unsafe"));
+  }
+
+  void readSceneEnforcesSizeLimit() {
+    QTemporaryDir dir;
+    const QString dest = dir.path() + "/huge.excalidraw";
+    QFile file(dest);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QByteArray(65 * 1024 * 1024 + 1, 'a'));
+    file.close();
+    const auto result = exoff::readScene(dest);
+    QVERIFY(!result.ok);
+    QVERIFY(!result.error.isEmpty());
+  }
+
   void autosaveRefusesWhenDiskHashChanged() {
     QTemporaryDir dir;
     const QString dest = dir.path() + "/drawing.excalidraw";
