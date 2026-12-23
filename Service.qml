@@ -13,6 +13,9 @@ Item {
         return decodeURIComponent(url.replace("file://", "")).replace(/\/$/, "")
     }
     property string hostBinary: pluginDir + "/host/build/omarchy-excalidraw"
+    property string setupScript: pluginDir + "/scripts/setup.sh"
+    property bool setupReady: false
+    property var pendingLaunch: null
     property string runtimeDir: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/gregoire.excalidraw"
     property string themeFile: runtimeDir + "/theme.json"
     property var windowMap: ({})
@@ -126,7 +129,56 @@ Item {
         if (session) session.focusWindow()
     }
 
+    function shellQuote(value) {
+        return "'" + String(value).replace(/'/g, "'\\''") + "'"
+    }
+
+    function launchSetupTerminal(action, path) {
+        notifyProc.command = [
+            "notify-send",
+            "-a", "Excalidraw Offline",
+            "-i", root.pluginDir + "/assets/icon.png",
+            "Excalidraw Offline",
+            "First-time setup running — downloading prebuilt release..."
+        ]
+        notifyProc.running = true
+
+        var setupCmd = root.shellQuote(root.setupScript) + " --launch-action " + root.shellQuote(action)
+        if (path) setupCmd += " --launch-path " + root.shellQuote(path)
+
+        var innerScript = "omarchy-show-logo 2>/dev/null || true; " +
+            setupCmd + "; " +
+            "code=$?; " +
+            "if (( code != 0 && code != 130 )); then omarchy-show-done $code 2>/dev/null || true; fi"
+
+        setupTerminalProc.command = [
+            "bash", "-c",
+            "source omarchy-restart-gum 2>/dev/null || true; " +
+            "exec setsid uwsm-app -p OOMPolicy=continue -- xdg-terminal-exec " +
+            "--app-id=org.omarchy.terminal --title='Excalidraw Offline Setup' " +
+            "-e bash -c " + root.shellQuote(innerScript)
+        ]
+        setupTerminalProc.running = true
+    }
+
+    function runLaunch(action, path) {
+        if (action === "new") return root.openNew()
+        if (action === "open" && path) return root.openPath(path)
+        return root.openStart()
+    }
+
+    function ensureSetup(action, path) {
+        if (root.setupReady && root.fileReadable(root.hostBinary))
+            return true
+        root.pendingLaunch = { action: action, path: path || "" }
+        if (!setupCheckProc.running)
+            setupCheckProc.running = true
+        return false
+    }
+
     function openStart() {
+        if (!root.ensureSetup("start", ""))
+            return JSON.stringify({ ok: true, settingUp: true })
         var decision = WindowMap.decideSpawn(root.windowMap, { kind: "start" })
         if (decision.action === "focus") {
             focusKey(decision.key)
@@ -138,6 +190,8 @@ Item {
     }
 
     function openNew() {
+        if (!root.ensureSetup("new", ""))
+            return JSON.stringify({ ok: true, settingUp: true })
         var session = spawnHost(["--new", "--control-socket", "", "--theme-file", root.themeFile], "untitled", "untitled", "")
         if (!session) return JSON.stringify({ ok: false, error: "host binary missing" })
         return JSON.stringify({ ok: true, pid: session.pid })
@@ -150,6 +204,8 @@ Item {
             root.logError("missing or unreadable drawing: " + path)
             return JSON.stringify({ ok: false, error: "file missing" })
         }
+        if (!root.ensureSetup("open", path))
+            return JSON.stringify({ ok: true, path: path, settingUp: true })
         var key = root.lookupKey(path)
         var decision = WindowMap.decideSpawn(root.windowMap, { kind: "open", path: key, exists: true })
         if (decision.action === "focus") {
@@ -488,5 +544,33 @@ Item {
         }
     }
 
-    Component.onCompleted: root.writeThemeFile()
+    Process {
+        id: setupCheckProc
+        command: [root.setupScript, "--check"]
+        onExited: function(code) {
+            if (code === 0) {
+                root.setupReady = true
+                if (root.pendingLaunch) {
+                    var req = root.pendingLaunch
+                    root.pendingLaunch = null
+                    root.runLaunch(req.action, req.path)
+                }
+            } else {
+                root.setupReady = false
+                if (root.pendingLaunch) {
+                    var req2 = root.pendingLaunch
+                    root.pendingLaunch = null
+                    root.launchSetupTerminal(req2.action, req2.path)
+                }
+            }
+        }
+    }
+
+    Process { id: notifyProc }
+    Process { id: setupTerminalProc }
+
+    Component.onCompleted: {
+        root.writeThemeFile()
+        setupCheckProc.running = true
+    }
 }

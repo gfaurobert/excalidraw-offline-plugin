@@ -1,7 +1,8 @@
 .PHONY: build test host frontend cli clean
 
 build: host frontend cli
-	chmod +x bin/excalidraw scripts/install.sh scripts/cli-smoke.sh
+	chmod +x bin/excalidraw scripts/install.sh scripts/setup.sh scripts/cli-smoke.sh
+	@scripts/setup.sh --write-stamp
 
 host:
 	cmake -S host -B host/build -DCMAKE_BUILD_TYPE=Release
@@ -24,4 +25,4 @@ test: host
 	scripts/cli-smoke.sh
 
 clean:
-	rm -rf host/build frontend/dist cli/runtime
+	rm -rf host/build frontend/dist cli/runtime .setup-stamp

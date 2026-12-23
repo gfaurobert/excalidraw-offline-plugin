@@ -29,23 +29,32 @@
 
 ## Installation
 
-Install the dependencies (Arch / Omarchy):
+Add and enable the plugin in one command:
 
 ```bash
-sudo pacman -S --needed qt6-base qt6-declarative qt6-webengine qt6-webchannel cmake base-devel chromium
-mise use -g node@22 pnpm
+omarchy plugin add https://github.com/gfaurobert/excalidraw-offline-plugin.git --enable
 ```
 
-Add, build, and enable the plugin:
+Then open it (for example with `Super+E` if bound below, or `omarchy-shell shell summon gregoire.excalidraw ''`).
+
+On first launch — and automatically after `omarchy plugin update` — a floating terminal opens to finish setup:
+
+1. Installs `qt6-webengine` via `omarchy-pkg-add` if it is not already present (the rest of the runtime ships with Omarchy).
+2. Downloads the prebuilt x86_64 release tarball matching your installed commit, verifies its SHA-256 checksum, and opens Excalidraw Offline immediately.
+3. If no prebuilt release is available (or if local Qt6 libraries differ), it automatically falls back to building locally with `make build` and `pnpm` via `mise`.
+
+Requires Omarchy (Arch Linux x86_64) with `omarchy-shell`, Hyprland, and Quickshell 0.3.2+.
+
+### Manual / local build
+
+If you prefer to build from source yourself (or set `EXOFF_FORCE_LOCAL_BUILD=1`):
 
 ```bash
-omarchy plugin add https://github.com/gfaurobert/excalidraw-offline-plugin.git
+sudo pacman -S --needed qt6-webengine
+mise use -g pnpm
 cd ~/.config/omarchy/plugins/gregoire.excalidraw
 scripts/install.sh          # builds the Qt host, frontend, and bundled CLI
-omarchy plugin enable gregoire.excalidraw
 ```
-
-`omarchy plugin add` only clones the repo — run `scripts/install.sh` once (and after updates) to build. Requires Omarchy with `omarchy-shell`, Hyprland, and Quickshell 0.3.2+.
 
 ### Optional: `Super+E` shortcut
 

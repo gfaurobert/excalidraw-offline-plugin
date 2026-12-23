@@ -1,0 +1,108 @@
+name: Build and Publish Prebuilt Artifacts
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-x86_64:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git cmake ninja qt6-base qt6-declarative qt6-webengine qt6-webchannel \
+            nodejs pnpm jq tar gzip coreutils github-cli
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Qt6 host and run C++ tests
+        run: |
+          cmake -S host -B host/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build host/build
+          ctest --test-dir host/build --output-on-failure
+
+      - name: Build frontend and run Vitest
+        run: |
+          cd frontend
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm test
+
+      - name: Build bundled CLI runtime
+        run: |
+          cd cli
+          pnpm install --frozen-lockfile
+          rm -rf runtime
+          mkdir -p runtime
+          cp -aL node_modules runtime/node_modules
+          if find runtime -type l | grep -q .; then
+            echo "cli/runtime contains symlinks" >&2
+            exit 1
+          fi
+
+      - name: Package prebuilt tarball
+        id: pkg
+        run: |
+          VERSION="$(jq -r .version manifest.json)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          ARCH="x86_64"
+          ASSET="excalidraw-offline-v${VERSION}-${SHORT_SHA}-linux-${ARCH}.tar.gz"
+
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="prebuilt-${SHORT_SHA}"
+          fi
+
+          if find host/build/omarchy-excalidraw frontend/dist cli/runtime -type l | grep -q .; then
+            echo "Packaged artifacts contain symlinks" >&2
+            exit 1
+          fi
+
+          mkdir -p /tmp/release-out
+          tar -czf "/tmp/release-out/${ASSET}" \
+            host/build/omarchy-excalidraw \
+            frontend/dist \
+            cli/runtime
+
+          (cd /tmp/release-out && sha256sum "${ASSET}" > "${ASSET}.sha256")
+          ls -lh /tmp/release-out
+
+          {
+            echo "tag=${TAG}"
+            echo "asset=${ASSET}"
+            echo "version=${VERSION}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.pkg.outputs.tag }}"
+          ASSET="${{ steps.pkg.outputs.asset }}"
+          VERSION="${{ steps.pkg.outputs.version }}"
+          SHORT_SHA="${{ steps.pkg.outputs.short_sha }}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              "/tmp/release-out/${ASSET}" \
+              "/tmp/release-out/${ASSET}.sha256" \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              "/tmp/release-out/${ASSET}" \
+              "/tmp/release-out/${ASSET}.sha256" \
+              --target "${GITHUB_SHA}" \
+              --title "Excalidraw Offline v${VERSION} (${SHORT_SHA})" \
+              --notes "Prebuilt Arch Linux (x86_64) artifacts for Omarchy plugin gregoire.excalidraw at commit ${SHORT_SHA}."
+          fi

@@ -4,3 +4,4 @@ frontend/dist/
 cli/node_modules/
 cli/runtime/
 *.tmp
+.setup-stamp

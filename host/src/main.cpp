@@ -104,7 +104,10 @@ int main(int argc, char *argv[]) {
   engine.rootContext()->setContextProperty("exoffScheme", &scheme);
   engine.rootContext()->setContextProperty("launchFile", filePath);
   engine.rootContext()->setContextProperty("launchNew", parser.isSet(newOpt));
-  const QString qmlPath = QFileInfo(QString(EXOFF_QML_DIR) + "/HostWindow.qml").absoluteFilePath();
+  const QString relQml = QFileInfo(QCoreApplication::applicationDirPath() + "/../qml/HostWindow.qml").absoluteFilePath();
+  const QString qmlPath = QFileInfo::exists(relQml)
+      ? relQml
+      : QFileInfo(QString(EXOFF_QML_DIR) + "/HostWindow.qml").absoluteFilePath();
   engine.load(QUrl::fromLocalFile(qmlPath));
   if (engine.rootObjects().isEmpty()) {
     err << "failed to load HostWindow.qml\n";
