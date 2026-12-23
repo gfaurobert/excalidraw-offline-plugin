@@ -29,6 +29,8 @@ jobs:
           cmake -S host -B host/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build host/build
           chmod -R a+rX .
+          mkdir -p host/build/Testing/Temporary
+          chmod -R a+rwX host/build/Testing
           runuser -u nobody -- ctest --test-dir host/build --output-on-failure
 
       - name: Build frontend and run Vitest
