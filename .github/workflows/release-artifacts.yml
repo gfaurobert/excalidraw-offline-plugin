@@ -54,7 +54,9 @@ jobs:
 
       - name: Package prebuilt tarball
         id: pkg
+        shell: bash
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           VERSION="$(jq -r .version manifest.json)"
           SHORT_SHA="$(git rev-parse --short=7 HEAD)"
           ARCH="x86_64"
@@ -88,6 +90,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Publish GitHub Release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
