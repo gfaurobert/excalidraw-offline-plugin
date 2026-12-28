@@ -21,6 +21,10 @@ if [[ "${1:-}" == "draw-strokes" || "${1:-}" == "cancel-draw" ]]; then
   exec "$NODE_BIN" "$LIVE_DRAW_ENTRY" "$@"
 fi
 
+if [[ "${1:-}" == "draw-sketch" ]]; then
+  exec "$NODE_BIN" "$ROOT/cli/sketch-cli.mjs" "$@"
+fi
+
 if [[ ! -f "$CLI_ENTRY" ]]; then
   echo "bin/excalidraw: @excalidraw/cli runtime is missing; run make build" >&2
   exit 1

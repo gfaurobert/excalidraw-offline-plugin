@@ -181,3 +181,7 @@ scripts/install.sh --dev   # sync a checkout into ~/.config/omarchy/plugins
 The prebuilt app bundles [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT, © Excalidraw contributors), the fonts it ships, and `@excalidraw/cli` (MIT), each under its own license.
 
 Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) and [`@excalidraw/cli`](https://www.npmjs.com/package/@excalidraw/cli). Not affiliated with the Excalidraw team.
+
+## Live drawing
+
+Use `bin/excalidraw draw-sketch` to compile a compact vector sketch and animate it as editable freehand strokes. See [Live drawing](docs/live-drawing.md).
