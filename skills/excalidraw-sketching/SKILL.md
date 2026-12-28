@@ -5,7 +5,8 @@ description: >-
   palette, live reload, bundled @excalidraw/cli) and create or edit agent
   sketches as plain JSON under sketches/. Use for wireframes, diagrams, CAD
   outlines, opening/reloading drawings via Omarchy IPC, rendering/checking
-  scenes with the local CLI, or installing this skill via Ctrl+K → Skills.
+  scenes with the local CLI, drawing original illustrations live with
+  draw-sketch or trace-image, or installing this skill via Ctrl+K → Skills.
 ---
 
 # Excalidraw Offline (Omarchy Plugin) — agent guide
@@ -186,3 +187,148 @@ Run `"$EXCALIDRAW_CLI" <command> --help` for full flags.
 1. Valid JSON at `sketches/<name>.excalidraw`
 2. Labels via bound text or free-standing text (no fake `"text"` property on shapes)
 3. Run `"$EXCALIDRAW_CLI" check sketches/<name>.excalidraw` to catch layout issues
+
+---
+
+## Live drawing on the open canvas
+
+Besides writing .excalidraw files, agents can draw **native freehand strokes live**
+on an open Excalidraw Offline canvas, so the human watches the drawing appear
+stroke by stroke. The human can press **Esc** or the banner's **Stop** button at
+any time; completed strokes stay, and **Ctrl+Z** undoes the drawing one stroke at
+a time.
+
+```bash
+EXCALIDRAW_CLI="$HOME/.config/omarchy/plugins/gfaurobert.excalidraw-offline/bin/excalidraw"
+```
+
+Run "$EXCALIDRAW_CLI" --help to list every command. Full grammar and options:
+docs/live-drawing.md in the plugin folder.
+
+### Choose a mode
+
+| Goal | Mode | Command |
+|------|------|---------|
+| Boxes, arrows, labels, layouts, wireframes, floor plans, charts | **Structured diagramming** | Write .excalidraw JSON under sketches/, or use mermaid / diagram, then open it |
+| An original illustration you can describe with curves: a pony, a logo, a doodle, an icon, handwriting-like strokes | **Direct curve sketching** | draw-sketch |
+| A detailed picture that already exists as clean line art, or that an image generator produced as line art: a fairy on a unicorn, a portrait outline | **Traced line art** | trace-image |
+
+Rules of thumb:
+
+- If the result needs crisp shapes, aligned boxes or readable labels, use
+  structured diagramming.
+- If you can write the subject as a few dozen curves, use draw-sketch: it is
+  editable text, easy to refine, and draws in a deliberate order.
+- If the subject is too intricate to write by hand but you have (or can make) a
+  clean line-art image, use trace-image.
+- You can combine modes: for example trace a character, then add a label with
+  draw-sketch using --mode append.
+
+### Find and check the target canvas
+
+```bash
+# Is a canvas open? Prints JSON: canvasOpen, elementCount, drawing, path
+"$EXCALIDRAW_CLI" canvas-status
+
+# Every running window, including Start screens
+"$EXCALIDRAW_CLI" canvas-status --all
+
+# Target a specific window by its .excalidraw file or control socket
+"$EXCALIDRAW_CLI" canvas-status --file /abs/path/drawing.excalidraw
+"$EXCALIDRAW_CLI" draw-sketch pony.sketch --socket /tmp/exoff-dev.sock
+```
+
+Without --file or --socket, commands use the first open canvas window. They fail
+with a clear error (exit code 1) when no window is open or the window is on the
+Start screen; ask the human to open or create a canvas in that case.
+
+### Direct curve sketch: draw-sketch
+
+```bash
+# Check the compiled strokes without touching the canvas
+"$EXCALIDRAW_CLI" draw-sketch pony.sketch --output /tmp/pony.json
+
+# Draw it live in about 6 seconds, placed inside a canvas box
+"$EXCALIDRAW_CLI" draw-sketch pony.sketch --fit 100,80,700,520 --duration 6000
+```
+
+The grammar uses M/L/Q/C/Z paths, E ellipses, R rounded rectangles, A arrows and
+T stroke text, plus color, width, opacity, roughness, pressure and layers.
+See tests/fixtures/pony.sketch in the plugin folder for a complete example.
+
+Composing a clean multi-stroke sketch:
+
+1. Plan the canvas area first and write coordinates for that area, or write in
+   any convenient coordinates and place the result with --fit x,y,width,height.
+2. Draw large outlines first, then inner shapes, then small details and text.
+   Strokes play back in file order.
+3. Use one stroke per continuous pen line. Start a new stroke with M.
+4. Prefer a few smooth curves (Q, C) over many short lines.
+5. Use layers or {style} prefixes to vary color or width, for example a thicker
+   outline and thinner details.
+6. Keep text short; T draws capital-letter stroke glyphs.
+7. Compile with --output first when unsure: errors name the line, and nothing is
+   sent to the canvas if any part is invalid.
+
+### Traced line art: trace-image
+
+```bash
+"$EXCALIDRAW_CLI" trace-image fairy-unicorn.jpg --fit 0,0,1000,750 --duration 12000
+```
+
+Use dark, clean lines on a white or transparent background, with little shading
+or hatching. Use --invert for light lines on a dark background and --colors to
+keep line colors. If the trace is too busy, raise --simplify or lower
+--max-strokes. Inputs are limited to 20 MiB and 40 megapixels.
+
+### Playback options (all drawing commands)
+
+| Option | Meaning |
+|--------|---------|
+| --mode append | Keep existing elements and add the new strokes (default) |
+| --mode replace | Clear the canvas first, then draw |
+| --duration <ms> | Total playback time, 0 to 120000; 0 draws instantly. Pauses shrink so the drawing finishes within this time |
+| --pause <ms> | Pen-lift pause between strokes, 0 to 5000 |
+| --fit x,y,w,h | Place and scale the drawing geometry into this canvas box |
+| --no-fit | Do not pan or zoom the viewport to the new drawing |
+| --no-wait | Return as soon as playback starts |
+| --socket / --file | Choose the target window |
+
+By default the command waits until playback finishes. Exit codes: 0 finished,
+1 error or rejected drawing, 2 stopped.
+
+### Stop
+
+```bash
+"$EXCALIDRAW_CLI" cancel-draw
+```
+
+Stops playback immediately and keeps completed strokes. Pressing Ctrl+C in a
+waiting draw command also stops playback.
+
+### Limits
+
+- At most 500 strokes per drawing, 4096 points per stroke and 32768 points in total.
+- Coordinates must be finite and within ±1000000.
+- Colors are hex (#RGB, #RGBA, #RRGGBB, #RRGGBBAA) or transparent.
+- Width 0.25 to 64, opacity 0 to 100, roughness 0 to 3.
+- Each control socket message is below 1 MiB; larger drawings are uploaded in
+  chunks automatically. Drawings above 8 MiB are rejected.
+- Invalid drawings are rejected completely before anything is drawn.
+
+### Sketch-and-look refinement pass
+
+1. Draw the first version (append mode when the canvas already has content).
+2. Take a snapshot of the canvas and look at it:
+   ```bash
+   "$EXCALIDRAW_CLI" snapshot --output /tmp/canvas.png
+   "$EXCALIDRAW_CLI" snapshot --format json --output /tmp/canvas.excalidraw
+   ```
+   The PNG shows what the human sees. The JSON snapshot lists every element with
+   its position, which helps you place additions precisely.
+3. Compare the snapshot with the request: missing parts, wrong proportions,
+   misplaced details, overlaps with existing content.
+4. Add or refine strokes with --mode append (never replace, unless the human
+   asked to clear the canvas). Append keeps every unrelated existing element
+   unchanged. Use --fit or --translate to put the additions in the right spot.
+5. Snapshot again and repeat until the drawing matches the request.

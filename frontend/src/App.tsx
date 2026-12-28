@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaptureUpdateAction, Excalidraw } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, Excalidraw, exportScene } from "@excalidraw/excalidraw";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, LibraryItems } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { StartScreen } from "./StartScreen";
@@ -322,6 +322,78 @@ export default function App() {
         }
         if (command.cmd === "cancel-draw") {
           playerRef.current?.cancel();
+          return;
+        }
+        if (command.cmd === "canvas-status" || command.cmd === "snapshot") {
+          const requestId = command.requestId;
+          const canvasOpen = modeRef.current === "canvas" && !!apiRef.current;
+          const elements = canvasOpen ? apiRef.current!.getSceneElements() : [];
+          if (command.cmd === "canvas-status") {
+            void reportDrawEvent({
+              event: "canvas-status",
+              requestId,
+              canvasOpen,
+              elementCount: elements.length,
+              drawing: playerRef.current?.isActive() ?? false,
+              path: pathRef.current,
+            });
+            return;
+          }
+          const format = (command as { format?: string }).format === "json" ? "json" : "png";
+          if (!canvasOpen) {
+            void reportDrawEvent({ event: "snapshot-error", requestId, error: "no open canvas in this window" });
+            return;
+          }
+          const api = apiRef.current!;
+          void (async () => {
+            try {
+              if (format === "json") {
+                const scene = serializeScene({
+                  elements: api.getSceneElementsIncludingDeleted(),
+                  appState: api.getAppState(),
+                  files: api.getFiles(),
+                });
+                if (scene.length > 16 * 1024 * 1024) throw new Error("scene snapshot exceeds 16 MiB");
+                void reportDrawEvent({
+                  event: "snapshot",
+                  requestId,
+                  format,
+                  elementCount: elements.length,
+                  drawing: playerRef.current?.isActive() ?? false,
+                  scene,
+                });
+                return;
+              }
+              const blob = await exportScene({
+                type: "png",
+                data: {
+                  elements,
+                  appState: api.getAppState(),
+                  files: api.getFiles(),
+                },
+                config: {
+                  theme: activeThemeRef.current,
+                  maxWidthOrHeight: 1600,
+                },
+              });
+              const data = await blobToBase64(blob as Blob);
+              if (data.length > 16 * 1024 * 1024) throw new Error("PNG snapshot exceeds 16 MiB");
+              void reportDrawEvent({
+                event: "snapshot",
+                requestId,
+                format,
+                elementCount: elements.length,
+                drawing: playerRef.current?.isActive() ?? false,
+                data,
+              });
+            } catch (err) {
+              void reportDrawEvent({
+                event: "snapshot-error",
+                requestId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          })();
           return;
         }
         if (command.cmd === "reload") {

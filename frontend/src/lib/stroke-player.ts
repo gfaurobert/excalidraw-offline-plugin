@@ -63,6 +63,9 @@ const AUTO_PEN_SPEED_PX_PER_SEC = 650;
 const MIN_STROKE_MS = 80;
 const MAX_STROKE_MS = 1800;
 const MAX_AUTO_DRAW_MS = 15000;
+// Without an explicit --duration, keep all pen-lift pauses together within this budget
+// so drawings with hundreds of strokes do not spend most of their time paused.
+const MAX_AUTO_TOTAL_PAUSE_MS = 2000;
 const MIN_EFFECTIVE_ARC_LENGTH = 20;
 
 let idCounter = 0;
@@ -298,11 +301,14 @@ export function scheduleStrokes(
     strokeDurations = strokeDurations.map((d) => d * scale);
   }
 
+  const gaps = Math.max(0, strokes.length - 1);
+  const autoPause = gaps > 0 ? Math.min(pauseMs, MAX_AUTO_TOTAL_PAUSE_MS / gaps) : 0;
+
   let cursor = 0;
   return strokes.map((_, i) => {
     const startMs = cursor;
     const endMs = startMs + strokeDurations[i];
-    cursor = endMs + (i + 1 < strokes.length ? pauseMs : 0);
+    cursor = endMs + (i + 1 < strokes.length ? autoPause : 0);
     return {
       startMs,
       endMs,

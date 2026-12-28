@@ -17,7 +17,33 @@ if [[ "$NODE_MAJOR" -lt 22 ]]; then
   exit 1
 fi
 
-if [[ "${1:-}" == "draw-strokes" || "${1:-}" == "cancel-draw" ]]; then
+print_live_help() {
+  cat <<'EOF'
+
+Live drawing on the open canvas (Excalidraw Offline)
+  draw-sketch [sketch|-]   Compile a compact curve sketch and draw it live
+  trace-image <image>      Trace a line-art image (PNG, JPEG, WebP, SVG) and draw it live
+  draw-strokes [json|-]    Draw stroke JSON live
+  cancel-draw              Stop: halt live playback and keep completed strokes
+  canvas-status [--all]    Show open canvases, element counts and drawing state
+  snapshot                 Save a PNG (or scene JSON) snapshot of the current canvas
+
+  Run bin/excalidraw <command> --help for the options of a live drawing command.
+  Guide: docs/live-drawing.md
+EOF
+}
+
+case "${1:-}" in
+  --help|-h|help)
+    if [[ -f "$CLI_ENTRY" ]]; then
+      "$NODE_BIN" "$CLI_ENTRY" --help || true
+    fi
+    print_live_help
+    exit 0
+    ;;
+esac
+
+if [[ "${1:-}" == "draw-strokes" || "${1:-}" == "cancel-draw" || "${1:-}" == "canvas-status" || "${1:-}" == "snapshot" ]]; then
   exec "$NODE_BIN" "$LIVE_DRAW_ENTRY" "$@"
 fi
 

@@ -92,7 +92,7 @@ T 110 278 24 "HELLO"
 
 A drawing may contain at most 500 strokes, 4096 points per stroke and 32768 points
 in total. Coordinates must be finite and within ±1000000. The serialized command
-must fit in the 1 MiB control socket limit. Invalid input is rejected completely
+is uploaded in chunks when it exceeds one 1 MiB control socket message. Invalid input is rejected completely
 before anything is sent to the canvas.
 
 Playback options are the same as for \`draw-strokes\`: \`--socket\`, \`--file\`,
@@ -160,3 +160,38 @@ Without a transform, coordinates correspond to the original image's pixels.
 \`--fit x,y,width,height\` places and centers the drawing in that canvas box.
 A blank image produces an empty stroke list and a message, without changing the canvas.
 Run \`./bin/excalidraw trace-image --help\` for all options.
+
+
+## Commands, status, Stop and snapshots
+
+```bash
+./bin/excalidraw --help            # lists the live drawing commands
+./bin/excalidraw canvas-status     # JSON: canvasOpen, elementCount, drawing, path
+./bin/excalidraw canvas-status --all
+./bin/excalidraw snapshot --output /tmp/canvas.png
+./bin/excalidraw snapshot --format json --output /tmp/canvas.excalidraw
+./bin/excalidraw cancel-draw       # Stop
+```
+
+canvas-status reports whether the target window shows a canvas, how many elements
+it has and whether a live drawing is in progress. snapshot saves a PNG of the
+current canvas (longest side at most 1600 pixels) or, with --format json, the
+scene JSON. Snapshot files are written atomically, and writing through a symlink
+is refused.
+
+All drawing commands use these exit codes: 0 when playback finished, 1 on error
+or when the drawing was rejected, and 2 when playback was stopped.
+
+## Large drawings and chunks
+
+Each control socket message must stay below 1 MiB. When a drawing's command would
+be larger, the CLI uploads it as ordered chunks of about 512 KiB. The host keeps
+the chunks until the last one arrives, then validates the whole drawing and
+starts playback only if it is valid. Stop (cancel-draw) discards an upload that
+is still in progress. A drawing is limited to 64 chunks and 8 MiB in total.
+
+## Input confinement
+
+Set EXOFF_INPUT_ROOT to a directory to restrict draw-strokes, draw-sketch and
+trace-image inputs to files inside it. Paths are resolved through symlinks before
+the check, so a symlink inside the root that points outside is rejected.

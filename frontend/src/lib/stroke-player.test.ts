@@ -112,6 +112,21 @@ describe("scheduleStrokes", () => {
     expect(timings[1].startMs - timings[0].endMs).toBeCloseTo(100);
   });
 
+  it("bounds total pen-lift pauses for drawings with hundreds of strokes", () => {
+    const strokes: RawStroke[] = Array.from({ length: 470 }, (_, i) => ({
+      points: [[i, 0], [i + 10, 5]] as [number, number][],
+    }));
+    const auto = scheduleStrokes(strokes);
+    const autoEnd = auto[auto.length - 1].endMs;
+    expect(autoEnd).toBeLessThanOrEqual(15000 + 2000 + 1);
+    let autoPauses = 0;
+    for (let i = 1; i < auto.length; i += 1) autoPauses += auto[i].startMs - auto[i - 1].endMs;
+    expect(autoPauses).toBeLessThanOrEqual(2000 + 1e-6);
+
+    const timed = scheduleStrokes(strokes, { durationMs: 8000 });
+    expect(timed[timed.length - 1].endMs).toBeCloseTo(8000, 6);
+  });
+
   it("honors explicit durationMs and pauseMs", () => {
     const strokes: RawStroke[] = [
       { points: [[0, 0], [100, 0]] },

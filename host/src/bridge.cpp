@@ -2,6 +2,7 @@
 #include "recent_store.h"
 #include "scene_io.h"
 #include "stroke_validate.h"
+#include "exoff_limits.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -378,7 +379,10 @@ QString ExoffBridge::reportDrawEvent(const QString &eventJson) {
   if (eventName != QStringLiteral("draw-started") &&
       eventName != QStringLiteral("draw-finished") &&
       eventName != QStringLiteral("draw-cancelled") &&
-      eventName != QStringLiteral("draw-error")) {
+      eventName != QStringLiteral("draw-error") &&
+      eventName != QStringLiteral("canvas-status") &&
+      eventName != QStringLiteral("snapshot") &&
+      eventName != QStringLiteral("snapshot-error")) {
     return jsonError("unknown draw event");
   }
   socket_->sendEvent(ev);
@@ -416,6 +420,26 @@ void ExoffBridge::handleControlCommand(const QJsonObject &command) {
       return;
     }
     emit controlCommand(QString::fromUtf8(QJsonDocument(validated.normalized).toJson(QJsonDocument::Compact)));
+    return;
+  }
+  if (cmd == "canvas-status" || cmd == "snapshot") {
+    QJsonObject norm;
+    norm.insert(QStringLiteral("cmd"), cmd);
+    const QJsonValue reqId = command.value(QStringLiteral("requestId"));
+    if (!reqId.isString() || reqId.toString().isEmpty() || reqId.toString().size() > exoff::kMaxRequestIdLength) {
+      return;
+    }
+    norm.insert(QStringLiteral("requestId"), reqId.toString());
+    if (cmd == "snapshot") {
+      QString format = QStringLiteral("png");
+      if (command.contains(QStringLiteral("format")) && !command.value(QStringLiteral("format")).isNull()) {
+        if (!command.value(QStringLiteral("format")).isString()) return;
+        format = command.value(QStringLiteral("format")).toString();
+      }
+      if (format != QLatin1String("png") && format != QLatin1String("json")) return;
+      norm.insert(QStringLiteral("format"), format);
+    }
+    emit controlCommand(QString::fromUtf8(QJsonDocument(norm).toJson(QJsonDocument::Compact)));
     return;
   }
   if (cmd == "cancel-draw") {
