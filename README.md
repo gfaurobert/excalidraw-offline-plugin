@@ -184,4 +184,4 @@ Built on [Excalidraw](https://github.com/excalidraw/excalidraw) (MIT) and [`@exc
 
 ## Live drawing
 
-Use `bin/excalidraw draw-sketch` to compile a compact vector sketch and animate it as editable freehand strokes. See [Live drawing](docs/live-drawing.md).
+Use `bin/excalidraw draw-sketch` to compile a compact vector sketch and animate it as editable freehand strokes. Use `bin/excalidraw trace-image` to trace a line-art image offline. See [Live drawing](docs/live-drawing.md).

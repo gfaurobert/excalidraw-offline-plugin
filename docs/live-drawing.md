@@ -103,3 +103,60 @@ geometry transform. Stop playback with Esc or \`./bin/excalidraw cancel-draw\`.
 This grammar was inspired by [Omarchy Doodle](https://github.com/tcballard/omarchy-doodle),
 which is available under the MIT License. This compiler is an independent
 implementation and does not include Omarchy Doodle code.
+
+## Tracing line-art images
+
+The tracer runs entirely offline and converts an image into editable freehand strokes:
+
+\`\`\`bash
+# Compile to stroke JSON
+./bin/excalidraw trace-image tests/fixtures/fairy-unicorn.jpg \
+  --fit 0,0,1000,750 --output /tmp/fairy.json
+
+# Draw live on the open canvas
+./bin/excalidraw trace-image tests/fixtures/fairy-unicorn.jpg \
+  --fit 0,0,1000,750 --duration 12000
+\`\`\`
+
+PNG decoding is built in. JPEG and WebP use ImageMagick or FFmpeg; SVG uses librsvg
+(\`rsvg-convert\`) or ImageMagick. Install ImageMagick on Omarchy with
+\`sudo pacman -S imagemagick\`. No additional JavaScript dependencies are required.
+If you add JavaScript dependencies during development, install them with
+\`mise exec -- pnpm install\`.
+
+The tracer separates ink from the background, removes small specks, and thins lines
+to their centerlines. It then smooths and simplifies the paths and joins branches
+that continue naturally through intersections. By default it draws long structural
+strokes first and details afterwards. If an image is too detailed, it simplifies
+further and keeps the longest strokes to stay within the same limits as direct sketches.
+
+### Best input images
+
+- Use dark, clean lines on a plain white or transparent background.
+- Prefer uniform line widths of roughly 2 to 6 pixels, with little shading,
+  hatching or large filled areas. Filled shapes are reduced to centerlines too.
+- Leave space between separate lines so they do not merge.
+- Use an image around 800 to 1400 pixels on its longest side. Larger images are
+  reduced to 1400 pixels for tracing.
+- For light lines on a dark background, pass \`--invert\`.
+- Input files may be up to 20 MiB and 40 megapixels. SVG files must be self-contained.
+
+### Tracing options
+
+| Option | Meaning |
+| --- | --- |
+| \`--threshold <0-255>\` | Brightness threshold for ink; higher values include lighter lines (default 160) |
+| \`--invert\` | Trace light lines on a dark background |
+| \`--colors\` | Preserve the colors of the image's lines |
+| \`--color <hex>\` | Use one color; otherwise the canvas default ink is used |
+| \`--width\`, \`--opacity\`, \`--roughness\` | Set stroke style |
+| \`--min-noise <n>\` | Remove connected specks smaller than n pixels (default 8) |
+| \`--simplify <n>\` | Simplification tolerance in working pixels (default 0.8) |
+| \`--order artist\|travel\|none\` | Structural strokes first, shortest pen travel, or extraction order |
+| \`--max-strokes <n>\` | Lower the stroke budget (maximum 500) |
+| \`--max-points <n>\` | Lower the point budget (maximum 32768) |
+
+Without a transform, coordinates correspond to the original image's pixels.
+\`--fit x,y,width,height\` places and centers the drawing in that canvas box.
+A blank image produces an empty stroke list and a message, without changing the canvas.
+Run \`./bin/excalidraw trace-image --help\` for all options.

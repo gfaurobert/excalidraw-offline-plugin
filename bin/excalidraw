@@ -21,7 +21,7 @@ if [[ "${1:-}" == "draw-strokes" || "${1:-}" == "cancel-draw" ]]; then
   exec "$NODE_BIN" "$LIVE_DRAW_ENTRY" "$@"
 fi
 
-if [[ "${1:-}" == "draw-sketch" ]]; then
+if [[ "${1:-}" == "draw-sketch" || "${1:-}" == "trace-image" ]]; then
   exec "$NODE_BIN" "$ROOT/cli/sketch-cli.mjs" "$@"
 fi
 
