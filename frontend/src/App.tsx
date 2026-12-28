@@ -460,7 +460,8 @@ export default function App() {
           animation: { duration: 250 },
         });
       },
-      defaultStrokeColor: () => (activeThemeRef.current === "dark" ? "#e5e7eb" : "#1e1e1e"),
+      // Excalidraw stores light-theme ink and inverts it for dark mode, so the default is always #1e1e1e.
+      defaultStrokeColor: () => "#1e1e1e",
       onProgress: (progress) => setDrawProgress(progress),
       onFinished: (result) => {
         void reportDrawEvent({ event: "draw-finished", ...result });
