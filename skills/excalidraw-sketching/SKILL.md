@@ -210,8 +210,8 @@ docs/live-drawing.md in the plugin folder.
 | Goal | Mode | Command |
 |------|------|---------|
 | Boxes, arrows, labels, layouts, wireframes, floor plans, charts | **Structured diagramming** | Write .excalidraw JSON under sketches/, or use mermaid / diagram, then open it |
-| An original illustration you can describe with curves: a pony, a logo, a doodle, an icon, handwriting-like strokes | **Direct curve sketching** | draw-sketch |
-| A detailed picture that already exists as clean line art, or that an image generator produced as line art: a fairy on a unicorn, a portrait outline | **Traced line art** | trace-image |
+| Clean icons, diagrams, mascots, architectural or UI sketches, emblems and stylized line art where you control every stroke: a pony, a badge logo, a doodle | **Direct curve sketching** | draw-sketch |
+| Realistic or highly detailed illustrations: realistic food, animals, portraits, complex crests such as a detailed wine and cheese emblem, a fairy on a unicorn | **Traced line art** | trace-image |
 
 Rules of thumb:
 
@@ -221,6 +221,13 @@ Rules of thumb:
   editable text, easy to refine, and draws in a deliberate order.
 - If the subject is too intricate to write by hand but you have (or can make) a
   clean line-art image, use trace-image.
+- If the human asks for something **realistic** or richly detailed, prefer
+  trace-image: first generate or source clean, high-contrast black-on-white line
+  art (PNG, JPEG, WebP or a self-contained SVG), check that image, then stream it
+  live with trace-image. Use draw-sketch for the lettering or labels on top with
+  --mode append.
+- If the human asks for a clean, stylized emblem or icon, use draw-sketch and
+  build it carefully with the craft rules below.
 - You can combine modes: for example trace a character, then add a label with
   draw-sketch using --mode append.
 
@@ -269,6 +276,57 @@ Composing a clean multi-stroke sketch:
 6. Keep text short; T draws capital-letter stroke glyphs.
 7. Compile with --output first when unsure: errors name the line, and nothing is
    sent to the canvas if any part is invalid.
+8. Set roughness 0 for crisp, controlled line art; roughness above 0 adds wobble.
+
+### Pen width and color
+
+Excalidraw draws freehand strokes much thicker than the `width` value suggests.
+
+- Use `width 0.6` to `1.4` for crisp pen drawing.
+- Use `0.6` to `0.9` for lettering and fine detail, `1.0` to `1.4` for main outlines.
+- Avoid `2.5` and above on small shapes or text: strokes turn into blobs and
+  letters close up.
+- Dark mode inverts colors: dark inks become bright tones on a dark canvas.
+  Pick distinct mid-contrast hues, and check the real appearance with snapshot.
+
+### Straight edges, corners and lettering
+
+The compiler densifies straight edges and pins sharp corners automatically, so
+`L`, `Z`, `R` and `A` render straight and crisp. Letters with sharp corners are
+separate strokes. Still:
+
+- Start a new stroke (M) where two shapes meet at a sharp edge if you want a
+  visible pen lift there.
+- Keep lettering large enough: a `T` size of about 28 or more for a wordmark,
+  16 or more for a tagline, with width 0.6 to 0.9.
+- `T` draws capitals; it supports `&`, `+` and common punctuation such as
+  `'`, `/`, `:`, `-`, `.`, `,`, `!`, `?`.
+- Leave clear space between text and nearby lines or frames.
+
+### 3D objects and realistic silhouettes
+
+Build solid objects from distinct perspective planes, with a separate stroke for
+each face so corners stay sharp. Never trace a 3D object as one continuous
+polyline around its corners.
+
+Example, a cheese wedge:
+
+1. Top plane: a flat isometric triangle or parallelogram with crisp corners.
+2. Front face: a crisp vertical face under the front edges, with a cut edge.
+3. Rind: the curved, slightly textured side or back edge, drawn as its own curve.
+4. Holes: ellipses on the front face, plus small half-ellipses or arcs where a
+   hole is cut open on an edge.
+5. Subtle hatching or short rind marks last, in a finer width.
+
+Visual hierarchy:
+
+1. Outer silhouette first, slightly heavier width (about 1.2 to 1.4).
+2. Interior structure next (about 0.9 to 1.1).
+3. Fine texture, highlights and shine last (about 0.6 to 0.8).
+
+For a stemmed wine glass: rim ellipse, two bowl curves meeting at the bottom of
+the bowl, a thin stem, a foot ellipse, a liquid surface as a shallow ellipse
+(meniscus), and one short highlight curve inside the bowl.
 
 ### Traced line art: trace-image
 
@@ -326,9 +384,16 @@ waiting draw command also stops playback.
    ```
    The PNG shows what the human sees. The JSON snapshot lists every element with
    its position, which helps you place additions precisely.
-3. Compare the snapshot with the request: missing parts, wrong proportions,
-   misplaced details, overlaps with existing content.
+3. **Look at the rendered PNG yourself.** This visual self-review is mandatory;
+   do not declare a drawing done from the sketch source alone. Check:
+   - every piece of text is fully readable, letter by letter;
+   - each object is recognizable from its silhouette (a cheese wedge looks like
+     a 3D wedge, a glass looks like a glass);
+   - alignment, spacing and overlaps with existing content;
+   - stroke thickness: lines crisp, not blobby, details not lost.
 4. Add or refine strokes with --mode append (never replace, unless the human
-   asked to clear the canvas). Append keeps every unrelated existing element
-   unchanged. Use --fit or --translate to put the additions in the right spot.
+   asked to clear the canvas or the whole drawing is your own draft being
+   redrawn). Append keeps every unrelated existing element unchanged. Use --fit
+   or --translate to put the additions in the right spot. When redrawing your
+   own draft and replace is allowed, use --mode replace.
 5. Snapshot again and repeat until the drawing matches the request.

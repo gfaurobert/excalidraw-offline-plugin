@@ -191,21 +191,23 @@ function compileOnce(tokens, transforms, tolerance) {
   }
   let pathLine = 1;
 
-  function addStroke(points, line) {
+  function addStroke(points, line, straight = false) {
     if (strokes.length >= LIMITS.strokes) fail(`stroke count exceeds limit of ${LIMITS.strokes}`, line);
     const style = { ...layers.get(layer), ...(override ?? {}) };
     if (override) overrideUsed = true;
-    const s = { points: [], ...outputStyle(style) };
+    // straight[i] marks the segment from points[i] to points[i + 1] as a straight edge.
+    const s = { points: [], straight: [], ...outputStyle(style) };
     strokes.push(s);
-    for (const p of points) append(s, p, line);
+    for (const p of points) append(s, p, line, false, straight);
     return s;
   }
-  function append(s, p, line, force = false) {
+  function append(s, p, line, force = false, straight = false) {
     try { checkPoint(p); } catch (e) { fail(e.message, line); }
     const prev = s.points[s.points.length - 1];
     if (prev && prev[0] === p[0] && prev[1] === p[1] && !force) return;
     if (s.points.length >= LIMITS.pointsPerStroke) fail(`stroke exceeds limit of ${LIMITS.pointsPerStroke} points per stroke`, line);
     if (totalPoints >= LIMITS.totalPoints) fail(`total stroke points exceed limit of ${LIMITS.totalPoints}`, line);
+    if (prev) s.straight.push(straight);
     s.points.push([p[0], p[1]]);
     totalPoints++;
   }
@@ -274,7 +276,7 @@ function compileOnce(tokens, transforms, tolerance) {
         try { return checkPoint(p); } catch (e) { return fail(e.message, line); }
       };
       if (upper === "L") {
-        append(path, point(), line);
+        append(path, point(), line, false, true);
       } else if (upper === "Q" || upper === "C") {
         const ctrl = [[...cur]];
         const n = upper === "Q" ? 2 : 3;
@@ -287,7 +289,7 @@ function compileOnce(tokens, transforms, tolerance) {
         }
       } else if (upper === "Z") {
         if (path.points.length < 2) fail("malformed Z: path has no segments", line);
-        append(path, [...start], line);
+        append(path, [...start], line, false, true);
         // Ensure the closing point is exactly the starting point.
         path.points[path.points.length - 1] = [...start];
         lastPen = [...start];
@@ -339,7 +341,16 @@ function compileOnce(tokens, transforms, tolerance) {
             ];
             pts.push([...pts[0]]);
           }
-          addStroke(pts, line);
+          const rect = addStroke(pts, line, r === 0);
+          if (r > 0) {
+            // Straight edges run between the corner arcs.
+            for (let k = 1; k < rect.points.length; k++) {
+              const [ax, ay] = rect.points[k - 1], [bx, by] = rect.points[k];
+              const onHorizontal = (ay === y || ay === y + h) && ay === by && Math.abs(bx - ax) > 1e-9;
+              const onVertical = (ax === x || ax === x + w) && ax === bx && Math.abs(by - ay) > 1e-9;
+              rect.straight[k - 1] = onHorizontal || onVertical;
+            }
+          }
         } catch (e) { if (e.message.startsWith("line ")) throw e; fail(e.message, line); }
       } else if (cmd === "A") {
         const x1 = readCoord(cmd, line), y1 = readCoord(cmd, line);
@@ -351,8 +362,8 @@ function compileOnce(tokens, transforms, tolerance) {
         try { num(head, "arrow head size"); } catch (e) { fail(e.message, line); }
         const angle = Math.atan2(y2 - y1, x2 - x1);
         const wing = (d) => [x2 - head * Math.cos(angle + d), y2 - head * Math.sin(angle + d)];
-        addStroke([[x1, y1], [x2, y2]], line);
-        addStroke([wing(Math.PI / 6), [x2, y2], wing(-Math.PI / 6)], line);
+        addStroke([[x1, y1], [x2, y2]], line, true);
+        addStroke([wing(Math.PI / 6), [x2, y2], wing(-Math.PI / 6)], line, true);
       } else if (cmd === "T") {
         const x = readCoord(cmd, line), y = readCoord(cmd, line);
         const size = readNumber(cmd, line);
@@ -361,7 +372,7 @@ function compileOnce(tokens, transforms, tolerance) {
         const text = tokens[index++];
         if (!text || text.type !== "string") fail("malformed T: expected a double-quoted string", line);
         try {
-          for (const pts of textStrokes(x, y, size, text.value)) addStroke(pts, line);
+          for (const pts of textStrokes(x, y, size, text.value)) addStroke(pts, line, true);
         } catch (e) { if (e.message.startsWith("line ")) throw e; fail(e.message, line); }
       }
       noExtra(cmd);
@@ -402,6 +413,88 @@ function compileOnce(tokens, transforms, tolerance) {
 
 }
 
+// Excalidraw renders freedraw strokes with perfect-freehand, which eases the
+// pen toward each input point (streamline) and draws quadratic curves between
+// the eased points. Sparse polylines therefore bow away from straight edges and
+// cut sharp corners. Densifying straight edges and pinning sharp corners keeps
+// the rendered stroke on the intended geometry.
+const CRISP = Object.freeze({
+  step: 8,            // target spacing between points on a straight edge, canvas units
+  minStraightLength: 1.5, // shorter straight edges keep their two endpoints
+  cornerAngle: Math.PI / 6, // turns sharper than 30 degrees are pinned as corners
+  cornerRepeats: 3,   // extra copies of a corner vertex so the eased pen reaches it
+});
+
+const samePoint = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+
+function turnAngle(a, b, c) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1];
+  if ((ux === 0 && uy === 0) || (vx === 0 && vy === 0)) return 0;
+  return Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+}
+
+function crispStroke(stroke, step, repeats) {
+  const pts = [];
+  const flags = [];
+  stroke.points.forEach((p, i) => {
+    if (pts.length && samePoint(pts[pts.length - 1], p)) {
+      // Drop duplicates from the source but keep a straight mark if either side had one.
+      if (i > 0 && stroke.straight?.[i - 1]) flags[flags.length - 1] = true;
+      return;
+    }
+    if (pts.length) flags.push(Boolean(stroke.straight?.[i - 1]));
+    pts.push(p);
+  });
+  if (pts.length < 2) return pts.map((p) => [...p]);
+  const closed = pts.length > 3 && samePoint(pts[0], pts[pts.length - 1]);
+  const out = [[...pts[0]]];
+  const corner = (i) => {
+    // Vertex i joins segment i-1 and segment i; closed strokes wrap around.
+    let prev;
+    if (i === 0) {
+      if (!closed) return false;
+      prev = pts[pts.length - 2];
+    } else prev = pts[i - 1];
+    const next = i + 1 < pts.length ? pts[i + 1] : null;
+    if (!next) return false;
+    return turnAngle(prev, pts[i], next) > CRISP.cornerAngle;
+  };
+  if (corner(0)) for (let k = 0; k < repeats; k++) out.push([...pts[0]]);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let pieces = Math.max(1, Math.ceil(len / step));
+    if (flags[i - 1] && len >= CRISP.minStraightLength) pieces = Math.max(pieces, 3);
+    for (let k = 1; k < pieces; k++) {
+      out.push([a[0] + ((b[0] - a[0]) * k) / pieces, a[1] + ((b[1] - a[1]) * k) / pieces]);
+    }
+    out.push([...b]);
+    if (i < pts.length - 1 && corner(i)) for (let k = 0; k < repeats; k++) out.push([...b]);
+  }
+  // A closed stroke ends exactly on its start, which the renderer keeps exactly.
+  if (closed && corner(0)) for (let k = 0; k < repeats; k++) out.push([...pts[0]]);
+  return out;
+}
+
+function crispStrokes(strokes) {
+  let step = CRISP.step;
+  let repeats = CRISP.cornerRepeats;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const result = strokes.map((s) => crispStroke(s, step, repeats));
+    const total = result.reduce((n, pts) => n + pts.length, 0);
+    if (total <= LIMITS.totalPoints && result.every((pts) => pts.length <= LIMITS.pointsPerStroke)) {
+      return strokes.map((s, i) => {
+        const { straight, ...rest } = s;
+        return { ...rest, points: result[i] };
+      });
+    }
+    // Stay within the point budgets by sampling less densely.
+    if (repeats > 1) repeats--;
+    else step *= 1.5;
+  }
+  return strokes.map(({ straight, ...rest }) => rest);
+}
+
 export function compileSketch(source, options = {}) {
   const tokens = tokenize(source);
   const transforms = options.transforms ?? [];
@@ -418,11 +511,15 @@ export function compileSketch(source, options = {}) {
     if (refined < tolerance) {
       try {
         chosen = compileOnce(tokens, transforms, refined);
-        finalizeStrokes(chosen.strokes, chosen.transforms);
+        const probe = finalizeStrokes(chosen.strokes, chosen.transforms);
+        crispStrokes(probe.strokes.map((s, i) => ({ ...s, straight: chosen.strokes[i].straight })));
       } catch {
         chosen = first;
       }
     }
   }
-  return finalizeStrokes(chosen.strokes, chosen.transforms);
+  const payload = finalizeStrokes(chosen.strokes, chosen.transforms);
+  // Densify after transforms so spacing is measured in final canvas units.
+  const tagged = payload.strokes.map((s, i) => ({ ...s, straight: chosen.strokes[i].straight }));
+  return finalizeStrokes(crispStrokes(tagged), []);
 }

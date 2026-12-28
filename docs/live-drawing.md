@@ -35,9 +35,16 @@ The first relative move is relative to the previous pen position, initially 0,0.
 | \`A x1 y1 x2 y2 [headSize]\` | Draw an arrow as a shaft and an arrowhead |
 | \`T x y size "text"\` | Draw single-line stroke text; x,y is the top-left corner |
 
-Text supports ASCII letters, digits, spaces and common punctuation. Lowercase letters
-are drawn as uppercase glyphs. Each command needs its own letter; repeat the letter
+Text supports ASCII letters, digits, spaces and common punctuation, including
+`&`, `+`, `'`, `/` and `:`. Lowercase letters are drawn as uppercase glyphs. Letters
+are spaced proportionally. Each command needs its own letter; repeat the letter
 for additional segments.
+
+Straight edges (`L`, `Z`, rectangles and arrows) are sampled densely, and sharp
+corners are pinned, so freehand rendering keeps lines straight and corners crisp.
+Letters with sharp corners are drawn as separate strokes. For crisp pen lines use
+`width` 0.6 to 1.4 (0.6 to 0.9 for lettering); large widths look much heavier than
+the number suggests.
 
 ### Styles and layers
 
