@@ -40,6 +40,7 @@ exoff_add_test(test_theme_apply)
 exoff_add_test(test_file_watch)
 exoff_add_test(test_control_socket)
 exoff_add_test(test_stroke_validate)
+exoff_add_test(test_draw_chunks)
 
 qt_add_executable(omarchy-excalidraw
   src/main.cpp

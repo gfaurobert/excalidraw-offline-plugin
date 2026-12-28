@@ -19,7 +19,7 @@ cli:
 	@if find cli/runtime -type l | grep -q .; then echo "cli/runtime contains symlinks" >&2; exit 1; fi
 
 test: host
-	node --test tests/test_theme_parse.js tests/test_payload_parse.js tests/test_window_map.js tests/test_setup_prebuilt.js tests/test_live_draw_cli.js tests/test_sketch_compiler.js tests/test_line_tracer.js
+	node --test tests/test_theme_parse.js tests/test_payload_parse.js tests/test_window_map.js tests/test_setup_prebuilt.js tests/test_live_draw_cli.js tests/test_sketch_compiler.js tests/test_line_tracer.js tests/test_security_bounds.js
 	ctest --test-dir host/build --output-on-failure
 	cd frontend && pnpm test
 	scripts/cli-smoke.sh

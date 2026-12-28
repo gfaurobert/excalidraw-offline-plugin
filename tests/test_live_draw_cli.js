@@ -136,11 +136,11 @@ describe("bin/excalidraw draw-strokes & cancel-draw", () => {
   it("rejects payloads exceeding the 1 MiB control socket cap", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "exoff-big-"));
     const bigFile = path.join(dir, "big.json");
-    fs.writeFileSync(bigFile, "x".repeat(1024 * 1024 + 64));
+    fs.writeFileSync(bigFile, "x".repeat(8 * 1024 * 1024 + 64));
     try {
       const res = await runCli(["draw-strokes", bigFile], { EXOFF_RUNTIME_DIR: dir });
       assert.notEqual(res.code, 0);
-      assert.match(res.stderr, /1 MiB/i);
+      assert.match(res.stderr, /exceeds .* byte limit/i);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -31,5 +31,8 @@ inline constexpr double kMaxDrawDurationMs = 120000.0;
 inline constexpr double kMaxDrawPauseMs = 5000.0;
 inline constexpr double kMaxCoordinateAbs = 1000000.0;
 inline constexpr int kMaxRequestIdLength = 128;
+// Chunked upload of one live drawing: maximum chunks and assembled JSON size.
+inline constexpr int kMaxDrawChunks = 64;
+inline constexpr qint64 kMaxAssembledDrawBytes = 8 * 1024 * 1024;
 
 }  // namespace exoff

@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { LIMITS, num, styleValue, validateTransform, serializePayload } from "./stroke-common.mjs";
 import { compileSketch } from "./sketch-compiler.mjs";
+import { readBoundedFile, checkInputConfinement } from "./sketch-io.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -100,31 +101,6 @@ function parseArgs(argv) {
     }
   }
   return opts;
-}
-
-export function readBoundedFile(file, maxBytes, label = "input") {
-  let fd;
-  try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile()) throw new Error("not a regular file");
-    if (stat.size > maxBytes) throw new Error(`${label} exceeds ${maxBytes} byte limit`);
-    const chunks = [];
-    let total = 0;
-    const buffer = Buffer.alloc(Math.min(65536, maxBytes + 1));
-    while (true) {
-      const n = fs.readSync(fd, buffer, 0, Math.min(buffer.length, maxBytes + 1 - total), null);
-      if (n === 0) break;
-      total += n;
-      if (total > maxBytes) throw new Error(`${label} exceeds ${maxBytes} byte limit`);
-      chunks.push(Buffer.from(buffer.subarray(0, n)));
-    }
-    return Buffer.concat(chunks);
-  } catch (err) {
-    throw new Error(`cannot read ${label} ${file}: ${err.message}`);
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
 }
 
 async function readSketch(input) {
@@ -257,12 +233,18 @@ async function main() {
   if (v.has("--duration")) payload.durationMs = Number(v.get("--duration"));
   if (v.has("--pause")) payload.pauseMs = Number(v.get("--pause"));
   if (opts.flags.has("--no-fit")) payload.fitToContent = false;
-  if (serializePayload(payload) > LIMITS.payloadBytes) throw new Error("serialized command exceeds 1 MiB control socket limit");
+  if (serializePayload(payload) > LIMITS.assembledBytes) throw new Error("drawing exceeds the 8 MiB assembled size limit");
 
   const json = JSON.stringify(payload);
   if (output === "-") process.stdout.write(json + "\n");
   else if (output !== undefined) {
-    try { fs.writeFileSync(output, json + "\n"); }
+    try {
+      let existing = null;
+      try { existing = fs.lstatSync(output); } catch { existing = null; }
+      if (existing && existing.isSymbolicLink()) throw new Error("refusing to write output through a symlink");
+      if (existing && !existing.isFile()) throw new Error("output is not a regular file");
+      fs.writeFileSync(output, json + "\n");
+    }
     catch (err) { throw new Error(`cannot write output ${output}: ${err.message}`); }
   }
 

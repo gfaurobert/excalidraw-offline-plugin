@@ -1,7 +1,9 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QString>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QObject>
@@ -24,6 +26,25 @@ private:
   void removeClient(QLocalSocket *client);
 
   QLocalServer server_;
-  QHash<QLocalSocket *, QByteArray> clients_;
+  struct ChunkAssembly {
+    bool active = false;
+    QString requestId;
+    int chunkCount = 0;
+    int nextIndex = 0;
+    qint64 bytes = 0;
+    QJsonArray strokes;
+    QJsonObject options;
+  };
+  struct ClientState {
+    QByteArray buffer;
+    ChunkAssembly assembly;
+  };
+
+  void handleLine(QLocalSocket *client, const QByteArray &line);
+  void handleChunk(QLocalSocket *client, const QJsonObject &command);
+  void sendTo(QLocalSocket *client, const QJsonObject &event);
+  void dropAllAssemblies();
+
+  QHash<QLocalSocket *, ClientState> clients_;
   QString path_;
 };

@@ -14,6 +14,8 @@ export const LIMITS = Object.freeze({
   durationMs: 120000,
   pauseMs: 5000,
   payloadBytes: 1024 * 1024,
+  // Largest drawing accepted for chunked upload (each chunk stays below payloadBytes).
+  assembledBytes: 8 * 1024 * 1024,
 });
 
 export function num(value, name, min = -LIMITS.coordinate, max = LIMITS.coordinate) {
@@ -216,8 +218,8 @@ export function finalizeStrokes(strokes, transforms = [], options = {}) {
   validateStrokes(result, options);
   const payload = { strokes: result };
   const bytes = serializePayload(payload);
-  if (bytes > LIMITS.payloadBytes) {
-    throw new Error(`serialized command exceeds 1 MiB control socket limit (${bytes} bytes)`);
+  if (bytes > LIMITS.assembledBytes) {
+    throw new Error(`drawing exceeds the 8 MiB assembled size limit (${bytes} bytes)`);
   }
   return payload;
 }

@@ -37,7 +37,7 @@ export function detectFormat(buf) {
   if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "jpeg";
   if (buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") return "webp";
   const head = buf.subarray(0, Math.min(buf.length, 4096)).toString("utf8").replace(/^\uFEFF/, "");
-  if (/^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(head)) return "svg";
+  if (/^\s*(?:<\?(?:xml|xml-stylesheet)(?:\s|\?)[^>]*>\s*)*(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE(?:[^>\[]|\[[\s\S]*?\]>)*\s*)?<svg[\s>]/i.test(head)) return "svg";
   throw new Error("unsupported image format: expected PNG, JPEG, WebP or SVG");
 }
 
@@ -222,6 +222,7 @@ function run(command, args) {
   const res = spawnSync(command, args, {
     encoding: null,
     timeout: 20000,
+    killSignal: "SIGKILL",
     maxBuffer: 64 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -238,6 +239,9 @@ function validateSvg(buf) {
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
   catch { throw new Error("unreadable SVG: expected UTF-8 text"); }
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("unsupported SVG: document types and entities are not allowed");
+  if (/<\?xml-stylesheet|<(?:[A-Za-z0-9_]+:)?include\b/i.test(text)) {
+    throw new Error("unsupported SVG: stylesheets and includes are not allowed");
+  }
   if (/@import/i.test(text)) throw new Error("unsupported SVG: external styles are not allowed");
   for (const m of text.matchAll(/(?:href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
     const ref = (m[1] ?? m[2] ?? m[3] ?? "").trim();
@@ -273,8 +277,8 @@ function decodeExternal(buf, format) {
 
     if (format === "svg") {
       if (rsvg) {
-        run("rsvg-convert", ["--keep-aspect-ratio", "--width", String(MAX_WORKING_SIDE), "--height", String(MAX_WORKING_SIDE), "--format", "png", "--output", output, input]);
-        return decodePng(readBoundedFile(output, 64 * 1024 * 1024, "decoded image"));
+        run("rsvg-convert", ["--keep-aspect-ratio", "--width", String(MAX_WORKING_SIDE), "--height", String(MAX_WORKING_SIDE), "--format", "png", "--output", output, "--", input]);
+        return decodePng(readBoundedFile(output, 64 * 1024 * 1024, "decoded image", { confine: false }));
       }
       if (!magick) throw new Error("cannot decode SVG: install librsvg (sudo pacman -S librsvg) or ImageMagick, or convert the image to PNG");
     }
@@ -299,7 +303,7 @@ function decodeExternal(buf, format) {
         "-i", input, "-frames:v", "1", ...scale, "-pix_fmt", "rgba", "-y", output,
       ]);
     }
-    return decodePng(readBoundedFile(output, 64 * 1024 * 1024, "decoded image"));
+    return decodePng(readBoundedFile(output, 64 * 1024 * 1024, "decoded image", { confine: false }));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
