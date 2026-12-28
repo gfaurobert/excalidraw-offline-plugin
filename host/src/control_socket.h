@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -19,10 +20,10 @@ signals:
 
 private:
   void onNewConnection();
-  void onReadyRead();
+  void onReadyRead(QLocalSocket *client);
+  void removeClient(QLocalSocket *client);
 
   QLocalServer server_;
-  QLocalSocket *client_ = nullptr;
-  QByteArray buffer_;
+  QHash<QLocalSocket *, QByteArray> clients_;
   QString path_;
 };

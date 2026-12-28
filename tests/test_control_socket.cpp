@@ -80,6 +80,49 @@ private slots:
     client.flush();
     QVERIFY(disconnectedSpy.wait(5000));
   }
+
+  void supportsMultipleConcurrentClientsWithoutDisconnectingExisting() {
+    QTemporaryDir dir;
+    const QString sockPath = dir.filePath("host-multi.sock");
+    ControlSocket server;
+    QVERIFY(server.listen(sockPath));
+
+    QSignalSpy connectedSpy(&server, &ControlSocket::clientConnected);
+    QSignalSpy cmdSpy(&server, &ControlSocket::commandReceived);
+
+    QLocalSocket c1;
+    c1.connectToServer(sockPath);
+    QVERIFY(c1.waitForConnected(1000));
+
+    QLocalSocket c2;
+    c2.connectToServer(sockPath);
+    QVERIFY(c2.waitForConnected(1000));
+
+    QTRY_COMPARE(connectedSpy.count(), 2);
+
+    // c1 must remain connected when c2 joins
+    QCOMPARE(c1.state(), QLocalSocket::ConnectedState);
+    QCOMPARE(c2.state(), QLocalSocket::ConnectedState);
+
+    // Events broadcast to both clients
+    QJsonObject ev;
+    ev.insert("event", "draw-started");
+    ev.insert("requestId", "req-1");
+    server.sendEvent(ev);
+    QVERIFY(c1.waitForReadyRead(1000));
+    QVERIFY(c2.waitForReadyRead(1000));
+    QCOMPARE(QJsonDocument::fromJson(c1.readAll().trimmed()).object().value("requestId").toString(), QString("req-1"));
+    QCOMPARE(QJsonDocument::fromJson(c2.readAll().trimmed()).object().value("requestId").toString(), QString("req-1"));
+
+    // Both clients can send commands
+    c2.write("{\"cmd\":\"cancel-draw\"}\n");
+    c2.flush();
+    QVERIFY(cmdSpy.count() == 1 || cmdSpy.wait(1000));
+    QCOMPARE(cmdSpy.at(0).at(0).toJsonObject().value("cmd").toString(), QString("cancel-draw"));
+
+    c1.disconnectFromServer();
+    c2.disconnectFromServer();
+  }
 };
 
 QTEST_MAIN(TestControlSocket)

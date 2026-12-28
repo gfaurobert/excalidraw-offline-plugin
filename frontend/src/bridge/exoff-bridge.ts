@@ -32,6 +32,7 @@ interface ExoffBridgeObject {
   appInfo: QtSlot;
   pickFolder: QtSlot;
   installSkill: QtSlot;
+  reportDrawEvent: QtSlot;
   themeChanged: { connect: (cb: (themeJson: string) => void) => void };
   fileChanged: { connect: (cb: (payloadJson: string) => void) => void };
   assetChanged: { connect: (cb: (payloadJson: string) => void) => void };
@@ -160,3 +161,4 @@ export interface AppInfoResult extends BridgeResult {
 export const appInfo = () => callSlot<AppInfoResult>("appInfo", []);
 export const pickFolder = () => callSlot<{ ok: true; cancelled: boolean; path: string }>("pickFolder", []);
 export const installSkill = (targets: string[]) => callSlot<{ ok: true; installed: string[] }>("installSkill", [JSON.stringify(targets)]);
+export const reportDrawEvent = (event: Record<string, unknown>) => callSlot("reportDrawEvent", [JSON.stringify(event)]);

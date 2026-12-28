@@ -1,6 +1,7 @@
 #include "bridge.h"
 #include "recent_store.h"
 #include "scene_io.h"
+#include "stroke_validate.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -366,6 +367,24 @@ QString ExoffBridge::installSkill(const QString &targetsJson) {
   return jsonOk(out);
 }
 
+QString ExoffBridge::reportDrawEvent(const QString &eventJson) {
+  QJsonParseError parseErr;
+  const QJsonDocument doc = QJsonDocument::fromJson(eventJson.toUtf8(), &parseErr);
+  if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+    return jsonError("invalid draw event");
+  }
+  const QJsonObject ev = doc.object();
+  const QString eventName = ev.value(QStringLiteral("event")).toString();
+  if (eventName != QStringLiteral("draw-started") &&
+      eventName != QStringLiteral("draw-finished") &&
+      eventName != QStringLiteral("draw-cancelled") &&
+      eventName != QStringLiteral("draw-error")) {
+    return jsonError("unknown draw event");
+  }
+  socket_->sendEvent(ev);
+  return jsonOk(QJsonObject());
+}
+
 void ExoffBridge::handleControlCommand(const QJsonObject &command) {
   const QString cmd = command.value("cmd").toString();
   if (cmd == "focus") {
@@ -382,6 +401,30 @@ void ExoffBridge::handleControlCommand(const QJsonObject &command) {
   }
   if (cmd == "close") {
     emit closeRequested();
+    return;
+  }
+  if (cmd == "draw-strokes") {
+    const exoff::StrokeValidationResult validated = exoff::validateDrawStrokesCommand(command);
+    if (!validated.ok) {
+      QJsonObject errEvent;
+      errEvent.insert(QStringLiteral("event"), QStringLiteral("draw-error"));
+      if (command.value(QStringLiteral("requestId")).isString()) {
+        errEvent.insert(QStringLiteral("requestId"), command.value(QStringLiteral("requestId")).toString());
+      }
+      errEvent.insert(QStringLiteral("error"), validated.error);
+      socket_->sendEvent(errEvent);
+      return;
+    }
+    emit controlCommand(QString::fromUtf8(QJsonDocument(validated.normalized).toJson(QJsonDocument::Compact)));
+    return;
+  }
+  if (cmd == "cancel-draw") {
+    QJsonObject norm;
+    norm.insert(QStringLiteral("cmd"), QStringLiteral("cancel-draw"));
+    if (command.value(QStringLiteral("requestId")).isString()) {
+      norm.insert(QStringLiteral("requestId"), command.value(QStringLiteral("requestId")).toString());
+    }
+    emit controlCommand(QString::fromUtf8(QJsonDocument(norm).toJson(QJsonDocument::Compact)));
     return;
   }
   emit controlCommand(QString::fromUtf8(QJsonDocument(command).toJson(QJsonDocument::Compact)));

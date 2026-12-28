@@ -15,6 +15,7 @@ set(EXOFF_CORE_SOURCES
   src/theme_apply.cpp
   src/file_watch.cpp
   src/control_socket.cpp
+  src/stroke_validate.cpp
 )
 
 add_library(exoff_core STATIC ${EXOFF_CORE_SOURCES})
@@ -38,6 +39,7 @@ exoff_add_test(test_path_confine)
 exoff_add_test(test_theme_apply)
 exoff_add_test(test_file_watch)
 exoff_add_test(test_control_socket)
+exoff_add_test(test_stroke_validate)
 
 qt_add_executable(omarchy-excalidraw
   src/main.cpp

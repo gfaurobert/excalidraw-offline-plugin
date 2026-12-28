@@ -12,10 +12,11 @@ ControlSocket::ControlSocket(QObject *parent) : QObject(parent) {
 }
 
 ControlSocket::~ControlSocket() {
-  if (client_) {
-    client_->disconnect(this);
-    client_->close();
-    client_ = nullptr;
+  const auto sockets = clients_.keys();
+  clients_.clear();
+  for (QLocalSocket *client : sockets) {
+    client->disconnect(this);
+    client->close();
   }
   server_.close();
   if (!path_.isEmpty()) QFile::remove(path_);
@@ -30,46 +31,57 @@ bool ControlSocket::listen(const QString &path) {
 }
 
 void ControlSocket::onNewConnection() {
-  if (client_) {
-    client_->disconnect(this);
-    client_->close();
-    client_->deleteLater();
-    client_ = nullptr;
+  while (QLocalSocket *next = server_.nextPendingConnection()) {
+    if (clients_.size() >= exoff::kMaxControlSocketClients) {
+      next->abort();
+      next->deleteLater();
+      continue;
+    }
+    clients_.insert(next, QByteArray());
+    connect(next, &QLocalSocket::readyRead, this, [this, next]() { onReadyRead(next); });
+    connect(next, &QLocalSocket::disconnected, this, [this, next]() { removeClient(next); });
+    emit clientConnected();
   }
-  QLocalSocket *next = server_.nextPendingConnection();
-  if (!next) return;
-  client_ = next;
-  buffer_.clear();
-  connect(next, &QLocalSocket::readyRead, this, &ControlSocket::onReadyRead);
-  connect(next, &QLocalSocket::disconnected, this, [this, next]() {
-    if (client_ == next) client_ = nullptr;
-    next->deleteLater();
-  });
-  emit clientConnected();
 }
 
-void ControlSocket::onReadyRead() {
-  if (!client_) return;
-  buffer_.append(client_->readAll());
-  if (buffer_.size() > exoff::kMaxControlSocketBufferBytes) {
-    buffer_.clear();
-    client_->abort();
+void ControlSocket::removeClient(QLocalSocket *client) {
+  if (!clients_.contains(client)) return;
+  clients_.remove(client);
+  client->disconnect(this);
+  client->deleteLater();
+}
+
+void ControlSocket::onReadyRead(QLocalSocket *client) {
+  auto it = clients_.find(client);
+  if (it == clients_.end()) return;
+  QByteArray &buffer = it.value();
+  buffer.append(client->readAll());
+  if (buffer.size() > exoff::kMaxControlSocketBufferBytes) {
+    buffer.clear();
+    clients_.remove(client);
+    client->disconnect(this);
+    client->abort();
+    client->deleteLater();
     return;
   }
   while (true) {
-    const int nl = buffer_.indexOf('\n');
+    const int nl = buffer.indexOf('\n');
     if (nl < 0) break;
-    const QByteArray line = buffer_.left(nl);
-    buffer_.remove(0, nl + 1);
+    const QByteArray line = buffer.left(nl);
+    buffer.remove(0, nl + 1);
     const QJsonDocument doc = QJsonDocument::fromJson(line);
     if (doc.isObject()) emit commandReceived(doc.object());
   }
 }
 
 void ControlSocket::sendEvent(const QJsonObject &event) {
-  if (!client_ || client_->state() != QLocalSocket::ConnectedState) return;
+  if (clients_.isEmpty()) return;
   QByteArray line = QJsonDocument(event).toJson(QJsonDocument::Compact);
   line.append('\n');
-  client_->write(line);
-  client_->flush();
+  const auto sockets = clients_.keys();
+  for (QLocalSocket *client : sockets) {
+    if (client->state() != QLocalSocket::ConnectedState) continue;
+    client->write(line);
+    client->flush();
+  }
 }

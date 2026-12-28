@@ -36,6 +36,7 @@ public:
   Q_INVOKABLE QString appInfo();
   Q_INVOKABLE QString pickFolder();
   Q_INVOKABLE QString installSkill(const QString &targetsJson);
+  Q_INVOKABLE QString reportDrawEvent(const QString &eventJson);
 
   void setLaunch(const QString &filePath, bool startNew);
   QString launchFile() const { return launchFile_; }
