@@ -15,6 +15,7 @@ set(EXOFF_CORE_SOURCES
   src/theme_apply.cpp
   src/file_watch.cpp
   src/control_socket.cpp
+  src/stroke_validate.cpp
 )
 
 add_library(exoff_core STATIC ${EXOFF_CORE_SOURCES})
@@ -38,6 +39,8 @@ exoff_add_test(test_path_confine)
 exoff_add_test(test_theme_apply)
 exoff_add_test(test_file_watch)
 exoff_add_test(test_control_socket)
+exoff_add_test(test_stroke_validate)
+exoff_add_test(test_draw_chunks)
 
 qt_add_executable(omarchy-excalidraw
   src/main.cpp
@@ -64,3 +67,12 @@ target_compile_definitions(omarchy-excalidraw PRIVATE
   EXOFF_ASSETS_DIR="${CMAKE_SOURCE_DIR}/../assets"
   EXOFF_SKILLS_DIR="${CMAKE_SOURCE_DIR}/../skills"
 )
+
+add_executable(test_save_dialog
+  ../tests/test_save_dialog.cpp
+  src/bridge.cpp
+  src/scheme_handler.cpp
+)
+target_link_libraries(test_save_dialog PRIVATE exoff_core Qt6::Widgets Qt6::WebEngineCore Qt6::Test)
+target_compile_definitions(test_save_dialog PRIVATE EXOFF_SKILLS_DIR="${CMAKE_SOURCE_DIR}/../skills")
+add_test(NAME test_save_dialog COMMAND test_save_dialog)

@@ -1,0 +1,17 @@
+// Every command and shape in the compact sketch grammar.
+color #334455
+width 2
+opacity 90
+roughness 0
+M 10 10 L 60 10
+Q 90 10 90 40
+C 90 70 60 80 10 70 Z
+m 100 100 l 20 0 q 10 10 20 0 c 10 -10 20 -10 30 0 z
+layer shapes
+{color=#e06c75 width=4} E 200 100 40 20 30
+{color=#50a0d0 width=1.5} R 260 40 100 60 12
+R 380 40 40 30
+A 40 180 160 180 14
+layer labels
+color #8a5cc2
+T 200 180 18 "Hello 123!"

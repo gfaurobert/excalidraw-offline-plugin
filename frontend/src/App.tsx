@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Excalidraw } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction, Excalidraw, exportScene } from "@excalidraw/excalidraw";
 import type { AppState, BinaryFiles, ExcalidrawImperativeAPI, LibraryItems } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { StartScreen } from "./StartScreen";
@@ -8,6 +8,8 @@ import { ConflictPrompt } from "./ConflictPrompt";
 import { CommandPalette, type CommandAction } from "./CommandPalette";
 import { SkillsModal } from "./SkillsModal";
 import { InfoModal } from "./InfoModal";
+import { LiveDrawBanner } from "./LiveDrawBanner";
+import { LiveStrokePlayer, type DrawStrokesJob, type PlaybackProgress } from "./lib/stroke-player";
 import { AUTOSAVE_MS, shouldAutosave } from "./lib/autosave";
 import { planReload } from "./lib/reload-guard";
 import { dirtySceneKey, sanitizeLoadedAppState, serializeScene } from "./lib/scene-serialize";
@@ -31,6 +33,7 @@ import {
   readScene,
   ready,
   removeRecent,
+  reportDrawEvent,
   beginUntitled,
   setDocumentPath,
   setWindowTitle,
@@ -89,6 +92,14 @@ export default function App() {
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [docKey, setDocKey] = useState(0);
+  const [drawProgress, setDrawProgress] = useState<PlaybackProgress>({
+    active: false,
+    completedStrokes: 0,
+    totalStrokes: 0,
+    currentStrokeIndex: -1,
+  });
+  const playerRef = useRef<LiveStrokePlayer | null>(null);
+  const activeThemeRef = useRef<"dark" | "light">("dark");
   const savedSceneKeyRef = useRef("");
   const [initialData, setInitialData] = useState<{ elements: ExcalidrawElement[]; appState: Partial<AppState>; files: BinaryFiles; libraryItems?: LibraryItems; scrollToContent?: boolean }>({
     elements: [],
@@ -273,16 +284,135 @@ export default function App() {
         if (pathRef.current) void reloadFromDisk(true);
       });
       onControlCommand((payloadJson) => {
-        const command = JSON.parse(payloadJson) as { cmd: string; path?: string; untitled?: boolean };
-        if (command.cmd === "reload") void requestReload();
-        if (command.cmd === "open" && command.path) void openPath(command.path, true);
+        const command = JSON.parse(payloadJson) as {
+          cmd: string;
+          path?: string;
+          untitled?: boolean;
+          requestId?: string;
+          strokes?: DrawStrokesJob["strokes"];
+          mode?: DrawStrokesJob["mode"];
+          durationMs?: number;
+          pauseMs?: number;
+          fitToContent?: boolean;
+        };
+        if (command.cmd === "draw-strokes") {
+          if (modeRef.current !== "canvas" || !apiRef.current || !playerRef.current) {
+            void reportDrawEvent({
+              event: "draw-error",
+              ...(command.requestId ? { requestId: command.requestId } : {}),
+              error: "no open canvas in this window",
+            });
+            return;
+          }
+          const strokes = command.strokes ?? [];
+          void reportDrawEvent({
+            event: "draw-started",
+            ...(command.requestId ? { requestId: command.requestId } : {}),
+            strokeCount: strokes.length,
+          });
+          playerRef.current.start({
+            requestId: command.requestId,
+            strokes,
+            mode: command.mode,
+            durationMs: command.durationMs,
+            pauseMs: command.pauseMs,
+            fitToContent: command.fitToContent,
+          });
+          return;
+        }
+        if (command.cmd === "cancel-draw") {
+          playerRef.current?.cancel();
+          return;
+        }
+        if (command.cmd === "canvas-status" || command.cmd === "snapshot") {
+          const requestId = command.requestId;
+          const canvasOpen = modeRef.current === "canvas" && !!apiRef.current;
+          const elements = canvasOpen ? apiRef.current!.getSceneElements() : [];
+          if (command.cmd === "canvas-status") {
+            void reportDrawEvent({
+              event: "canvas-status",
+              requestId,
+              canvasOpen,
+              elementCount: elements.length,
+              drawing: playerRef.current?.isActive() ?? false,
+              path: pathRef.current,
+            });
+            return;
+          }
+          const format = (command as { format?: string }).format === "json" ? "json" : "png";
+          if (!canvasOpen) {
+            void reportDrawEvent({ event: "snapshot-error", requestId, error: "no open canvas in this window" });
+            return;
+          }
+          const api = apiRef.current!;
+          void (async () => {
+            try {
+              if (format === "json") {
+                const scene = serializeScene({
+                  elements: api.getSceneElementsIncludingDeleted(),
+                  appState: api.getAppState(),
+                  files: api.getFiles(),
+                });
+                if (scene.length > 16 * 1024 * 1024) throw new Error("scene snapshot exceeds 16 MiB");
+                void reportDrawEvent({
+                  event: "snapshot",
+                  requestId,
+                  format,
+                  elementCount: elements.length,
+                  drawing: playerRef.current?.isActive() ?? false,
+                  scene,
+                });
+                return;
+              }
+              const blob = await exportScene({
+                type: "png",
+                data: {
+                  elements,
+                  appState: api.getAppState(),
+                  files: api.getFiles(),
+                },
+                config: {
+                  theme: activeThemeRef.current,
+                  maxWidthOrHeight: 1600,
+                },
+              });
+              const data = await blobToBase64(blob as Blob);
+              if (data.length > 16 * 1024 * 1024) throw new Error("PNG snapshot exceeds 16 MiB");
+              void reportDrawEvent({
+                event: "snapshot",
+                requestId,
+                format,
+                elementCount: elements.length,
+                drawing: playerRef.current?.isActive() ?? false,
+                data,
+              });
+            } catch (err) {
+              void reportDrawEvent({
+                event: "snapshot-error",
+                requestId,
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
+          })();
+          return;
+        }
+        if (command.cmd === "reload") {
+          playerRef.current?.cancel();
+          void requestReload();
+        }
+        if (command.cmd === "open" && command.path) {
+          playerRef.current?.cancel();
+          void openPath(command.path, true);
+        }
         if (command.cmd === "open" && !command.path && command.untitled) {
+          playerRef.current?.cancel();
           pathRef.current = null;
           markDirty(false);
           updateMode("canvas");
           setPathLabel("Untitled");
           void beginUntitled();
         } else if (command.cmd === "open" && !command.path) {
+          playerRef.current?.cancel();
           pathRef.current = null;
           markDirty(false);
           updateMode("start");
@@ -307,12 +437,52 @@ export default function App() {
   }, [openPath, refreshRecent, reloadFromDisk, requestReload, updateMode]);
 
   const activeTheme = resolveExcalidrawTheme(theme, canvasThemeOverride);
+  activeThemeRef.current = activeTheme;
+
+  const cancelLiveDraw = useCallback(() => {
+    playerRef.current?.cancel();
+  }, []);
+
+  useEffect(() => {
+    const player = new LiveStrokePlayer({
+      getElements: () => apiRef.current?.getSceneElements() ?? [],
+      updateElements: (elements, capture) => {
+        apiRef.current?.updateScene({
+          elements,
+          captureUpdate:
+            capture === "IMMEDIATELY" ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER,
+        });
+      },
+      fitBounds: (bounds) => {
+        apiRef.current?.setViewport({
+          target: bounds,
+          fit: "scale-down",
+          animation: { duration: 250 },
+        });
+      },
+      // Excalidraw stores light-theme ink and inverts it for dark mode, so the default is always #1e1e1e.
+      defaultStrokeColor: () => "#1e1e1e",
+      onProgress: (progress) => setDrawProgress(progress),
+      onFinished: (result) => {
+        void reportDrawEvent({ event: "draw-finished", ...result });
+      },
+      onCancelled: (result) => {
+        void reportDrawEvent({ event: "draw-cancelled", ...result });
+      },
+    });
+    playerRef.current = player;
+    return () => {
+      player.cancel();
+      playerRef.current = null;
+    };
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setCanvasThemeOverride((current) => toggleCanvasTheme(theme, current));
   }, [theme]);
 
   const runNew = useCallback(() => {
+    playerRef.current?.cancel();
     void unsavedGate().then((ok) => {
       if (!ok) return;
       pathRef.current = null;
@@ -334,6 +504,7 @@ export default function App() {
   }, [openPath, unsavedGate]);
 
   const runBackToStart = useCallback(() => {
+    playerRef.current?.cancel();
     void unsavedGate().then((ok) => {
       if (!ok) return;
       pathRef.current = null;
@@ -345,6 +516,7 @@ export default function App() {
   }, [refreshRecent, unsavedGate]);
 
   const runCloseWindow = useCallback(() => {
+    playerRef.current?.cancel();
     void unsavedGate().then((ok) => {
       if (ok) void closeWindow();
     });
@@ -387,6 +559,12 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && playerRef.current?.isActive()) {
+        event.preventDefault();
+        event.stopPropagation();
+        playerRef.current.cancel();
+        return;
+      }
       if (!event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "k" && !event.shiftKey) { event.preventDefault(); setPaletteOpen((open) => !open); return; }
@@ -429,6 +607,7 @@ export default function App() {
         <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
       <SkillsModal open={skillsOpen} onClose={() => setSkillsOpen(false)} />
       <InfoModal open={infoOpen} onClose={() => setInfoOpen(false)} />
+      <LiveDrawBanner progress={drawProgress} onStop={cancelLiveDraw} />
         <StartScreen
         recent={recent}
         status={status}
