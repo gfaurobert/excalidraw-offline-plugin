@@ -14,8 +14,66 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return btoa(binary);
 }
 
+
+type SavePickerOptions = {
+  suggestedName?: string;
+};
+
+function abortError(): DOMException {
+  return new DOMException("The user aborted a request.", "AbortError");
+}
+
+async function chunkToBlob(chunk: unknown): Promise<Blob> {
+  if (chunk instanceof Blob) return chunk;
+  if (typeof chunk === "string") return new Blob([chunk]);
+  if (chunk instanceof ArrayBuffer) return new Blob([chunk]);
+  if (ArrayBuffer.isView(chunk)) return new Blob([chunk as BlobPart]);
+  if (chunk && typeof chunk === "object" && "data" in chunk) {
+    return chunkToBlob((chunk as { data: unknown }).data);
+  }
+  throw new Error("unsupported export data");
+}
+
+function installSaveFilePickerShim(): void {
+  const picker = async (options?: SavePickerOptions) => {
+    const filename = options?.suggestedName?.trim() || "drawing.png";
+    let pending: Blob | null = null;
+    let closed = false;
+    return {
+      kind: "file" as const,
+      name: filename,
+      getFile: async () => new File([], filename),
+      createWritable: async () => ({
+        write: async (chunk: unknown) => {
+          pending = await chunkToBlob(chunk);
+        },
+        close: async () => {
+          if (closed) return;
+          closed = true;
+          const current = handlers;
+          if (!current || !pending) throw new Error("export data missing");
+          const result = await current.saveExportBlob({ filename, blob: pending });
+          if (result.ok) current.onSaved?.(result.path);
+          else if (result.cancelled) throw abortError();
+          else throw new Error(result.message || "export failed");
+        },
+        abort: async () => {
+          closed = true;
+          pending = null;
+        },
+      }),
+    };
+  };
+  Object.defineProperty(window, "showSaveFilePicker", {
+    configurable: true,
+    writable: true,
+    value: picker,
+  });
+}
+
 export function installExportDownloadHook(next: ExportSaveHandlers): void {
   handlers = next;
+  installSaveFilePickerShim();
   if (installed) return;
   installed = true;
   const origCreate = document.createElement.bind(document);

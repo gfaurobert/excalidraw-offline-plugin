@@ -15,6 +15,7 @@ export function cssVarsFromTheme(theme: ResolvedTheme): Record<string, string> {
   const cleanFont = (theme.font_family ?? "").replace(/"/g, "").trim();
   return {
     "--color-primary": theme.accent,
+    "--exoff-accent": theme.accent,
     "--excalidraw-surface": theme.dark_background,
     "--excalidraw-canvas": theme.background,
     "--excalidraw-text": theme.foreground,
