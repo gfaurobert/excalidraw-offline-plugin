@@ -1,6 +1,7 @@
 #include "bridge.h"
 #include "control_socket.h"
 #include "file_watch.h"
+#include "host_app.h"
 #include "recent_store.h"
 #include "scheme_handler.h"
 #include "theme_apply.h"
@@ -31,7 +32,7 @@ int main(int argc, char *argv[]) {
   registerExoffScheme();
   QtWebEngineQuick::initialize();
 
-  QGuiApplication app(argc, argv);
+  ExoffApplication app(argc, argv);
   QCoreApplication::setApplicationName("omarchy-excalidraw");
   QGuiApplication::setDesktopFileName("omarchy-excalidraw");
   const QString relIcon = QFileInfo(QCoreApplication::applicationDirPath() + "/../../assets/icon.png").absoluteFilePath();
