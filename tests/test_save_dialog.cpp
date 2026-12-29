@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QApplication>
+#include <QFile>
 #include <QFileDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -84,6 +85,68 @@ private slots:
     const DialogRun run = withDialog([&]() { return bridge_->pickSave("drawing.excalidraw"); }, cancel);
     QCOMPARE(run.dialogClass, QString("QFileDialog"));
     QVERIFY(run.result.value("cancelled").toBool());
+  }
+
+
+  void exportSuggestionUsesDrawingFolderAndName() {
+    const QString drawing = dir_.filePath("gingerbread-house.excalidraw");
+    QFile file(drawing);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("{}");
+    file.close();
+    bridge_->setDocumentPath(drawing);
+
+    QString directory;
+    QString selected;
+    const DialogRun run = withDialog([&]() { return bridge_->pickExport("gingerbread-house.png", "png"); }, [&](QWidget *dialog) {
+      auto *fileDialog = qobject_cast<QFileDialog *>(dialog);
+      directory = fileDialog->directory().absolutePath();
+      selected = fileDialog->selectedFiles().value(0);
+      QCOMPARE(fileDialog->acceptMode(), QFileDialog::AcceptSave);
+      dialog->close();
+    });
+    QCOMPARE(run.title, QString("Export"));
+    QCOMPARE(QFileInfo(directory).canonicalFilePath(), QFileInfo(dir_.path()).canonicalFilePath());
+    QCOMPARE(QFileInfo(selected).fileName(), QString("gingerbread-house.png"));
+  }
+
+  void exportUntitledSuggestionUsesDrawingName() {
+    const QString drawing = dir_.filePath("gingerbread-house.excalidraw");
+    if (!QFileInfo::exists(drawing)) {
+      QFile file(drawing);
+      QVERIFY(file.open(QIODevice::WriteOnly));
+      file.write("{}");
+    }
+    bridge_->setDocumentPath(drawing);
+    QString selected;
+    const DialogRun run = withDialog([&]() { return bridge_->pickExport("Untitled-2026-12-29-0833.png", "png"); }, [&](QWidget *dialog) {
+      auto *fileDialog = qobject_cast<QFileDialog *>(dialog);
+      selected = fileDialog->selectedFiles().value(0);
+      QCOMPARE(fileDialog->acceptMode(), QFileDialog::AcceptSave);
+      QCOMPARE(fileDialog->defaultSuffix(), QString("png"));
+      dialog->close();
+    });
+    QCOMPARE(run.title, QString("Export"));
+    QCOMPARE(QFileInfo(selected).fileName(), QString("gingerbread-house.png"));
+  }
+
+  void writeExportRejectsUnsafeTargets() {
+    const QString png = dir_.filePath("ok.png");
+    const QByteArray payload = QByteArray("png-bytes");
+    const QString encoded = QString::fromLatin1(payload.toBase64());
+    QVERIFY(parse(bridge_->writeExport(png, encoded, "png")).value("ok").toBool());
+    QFile written(png);
+    QVERIFY(written.open(QIODevice::ReadOnly));
+    QCOMPARE(written.readAll(), payload);
+
+    QVERIFY(!parse(bridge_->writeExport("relative.png", encoded, "png")).value("ok").toBool());
+    QVERIFY(!parse(bridge_->writeExport(dir_.filePath("nope.txt"), encoded, "png")).value("ok").toBool());
+    QVERIFY(!parse(bridge_->writeExport(dir_.filePath("bad.png"), QStringLiteral("@@@"), "png")).value("ok").toBool());
+    QVERIFY(!parse(bridge_->writeExport(dir_.path(), encoded, "png")).value("ok").toBool());
+
+    const QString link = dir_.filePath("link.png");
+    QVERIFY(QFile::link(png, link));
+    QVERIFY(!parse(bridge_->writeExport(link, encoded, "png")).value("ok").toBool());
   }
 
   void otherDialogsOpen() {

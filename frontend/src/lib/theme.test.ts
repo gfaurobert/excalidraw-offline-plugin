@@ -29,6 +29,7 @@ describe("theme mapping", () => {
   it("maps tokens to CSS custom properties", () => {
     expect(cssVarsFromTheme(darkTheme)).toEqual({
       "--color-primary": "#7aa2f7",
+      "--exoff-accent": "#7aa2f7",
       "--excalidraw-surface": "#13141c",
       "--excalidraw-canvas": "#1a1b26",
       "--excalidraw-text": "#a9b1d6",

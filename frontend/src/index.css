@@ -7,8 +7,15 @@ html, body, #root {
   font-family: var(--excalidraw-font, monospace);
 }
 
-.excalidraw {
-  --color-primary: var(--color-primary);
+/* Excalidraw paints filled primary buttons (including Download PNG/SVG) with
+   --color-primary. A self-reference here is cyclic, so the variable becomes
+   invalid and those buttons lose their fill. In light mode the label is white,
+   so the download button disappears on the white dialog. Dark mode kept its
+   own --color-primary, which is why the button only vanished on light canvases.
+   --exoff-accent is the Omarchy accent, set on :root by the theme bridge. */
+.excalidraw,
+.excalidraw.theme--dark {
+  --color-primary: var(--exoff-accent, #6965db);
 }
 
 .exoff-header {

@@ -5,6 +5,7 @@
 #include "exoff_limits.h"
 
 #include <QCoreApplication>
+#include <QDialog>
 #include <QDir>
 #include <QDirIterator>
 #include <QJsonArray>
@@ -138,7 +139,15 @@ QString ExoffBridge::pickOpen() {
 }
 
 QString ExoffBridge::pickSave(const QString &suggestedPath) {
-  const QString path = QFileDialog::getSaveFileName(nullptr, "Save drawing", suggestedPath, "Excalidraw (*.excalidraw)");
+  QFileDialog dialog(nullptr, QStringLiteral("Save drawing"), suggestedPath, QStringLiteral("Excalidraw (*.excalidraw)"));
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setFileMode(QFileDialog::AnyFile);
+  dialog.setDefaultSuffix(QStringLiteral("excalidraw"));
+  QString path;
+  if (dialog.exec() == QDialog::Accepted) path = dialog.selectedFiles().value(0);
+  if (!path.isEmpty() && !path.endsWith(QLatin1String(".excalidraw"), Qt::CaseInsensitive)) {
+    path += QLatin1String(".excalidraw");
+  }
   if (path.isEmpty()) {
     QJsonObject out;
     out.insert("cancelled", true);
@@ -152,7 +161,36 @@ QString ExoffBridge::pickSave(const QString &suggestedPath) {
 
 QString ExoffBridge::pickExport(const QString &suggestedPath, const QString &format) {
   const QString filter = format == "svg" ? "SVG (*.svg)" : "PNG (*.png)";
-  const QString path = QFileDialog::getSaveFileName(nullptr, "Export", suggestedPath, filter);
+  const QString extension = format == "svg" ? QStringLiteral("svg") : QStringLiteral("png");
+  QString name = QFileInfo(suggestedPath).fileName().trimmed();
+  if (name.isEmpty() || name == QLatin1String(".") || name == QLatin1String("..")) {
+    if (!currentPath_.isEmpty()) name = QFileInfo(currentPath_).completeBaseName() + QLatin1Char('.') + extension;
+    else name = QStringLiteral("Untitled.") + extension;
+  }
+  if (!name.endsWith(QLatin1Char('.') + extension, Qt::CaseInsensitive)) name += QLatin1Char('.') + extension;
+  // Excalidraw names exports from the scene title, which stays "Untitled-…" even after the file is saved.
+  if (name.startsWith(QLatin1String("Untitled"), Qt::CaseInsensitive) && !currentPath_.isEmpty()) {
+    const QString base = QFileInfo(currentPath_).completeBaseName();
+    if (!base.isEmpty()) name = base + QLatin1Char('.') + extension;
+  }
+  QString suggested = name;
+  if (QFileInfo(suggestedPath).isAbsolute()) {
+    suggested = suggestedPath;
+  } else if (!currentPath_.isEmpty()) {
+    suggested = QFileInfo(currentPath_).dir().filePath(name);
+  } else {
+    const QString downloads = QDir::home().filePath(QStringLiteral("Downloads"));
+    suggested = QDir(downloads).exists() ? QDir(downloads).filePath(name) : QDir::home().filePath(name);
+  }
+  QFileDialog dialog(nullptr, QStringLiteral("Export"), suggested, filter);
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setFileMode(QFileDialog::AnyFile);
+  dialog.setDefaultSuffix(extension);
+  QString path;
+  if (dialog.exec() == QDialog::Accepted) path = dialog.selectedFiles().value(0);
+  if (!path.isEmpty() && !path.endsWith(QLatin1Char('.') + extension, Qt::CaseInsensitive)) {
+    path += QLatin1Char('.') + extension;
+  }
   if (path.isEmpty()) {
     QJsonObject out;
     out.insert("cancelled", true);
@@ -164,9 +202,32 @@ QString ExoffBridge::pickExport(const QString &suggestedPath, const QString &for
   return jsonOk(out);
 }
 
-QString ExoffBridge::writeExport(const QString &path, const QString &base64, const QString &) {
+QString ExoffBridge::writeExport(const QString &path, const QString &base64, const QString &format) {
+  if (path.isEmpty() || path.contains(QChar(u'\0')) || !QFileInfo(path).isAbsolute()) {
+    return jsonError(QStringLiteral("export path must be an absolute file path"));
+  }
+  const QString suffix = QFileInfo(path).suffix().toLower();
+  if (format == QLatin1String("svg")) {
+    if (suffix != QLatin1String("svg")) return jsonError(QStringLiteral("export path must end in .svg"));
+  } else if (format == QLatin1String("png")) {
+    if (suffix != QLatin1String("png")) return jsonError(QStringLiteral("export path must end in .png"));
+  } else {
+    return jsonError(QStringLiteral("unsupported export format"));
+  }
+  // Base64 expands by 4/3. Cap the encoded payload before decoding.
+  constexpr qsizetype kMaxExportBytes = 32 * 1024 * 1024;
+  constexpr qsizetype kMaxExportBase64 = ((kMaxExportBytes + 2) / 3) * 4 + 4;
+  if (base64.size() > kMaxExportBase64) return jsonError(QStringLiteral("export exceeds 32 MiB"));
+  const auto decoded = QByteArray::fromBase64Encoding(base64.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+  if (!decoded) return jsonError(QStringLiteral("export data is not valid base64"));
+  const QByteArray bytes = decoded.decoded;
+  if (bytes.size() > kMaxExportBytes) return jsonError(QStringLiteral("export exceeds 32 MiB"));
+  const QFileInfo info(path);
+  if (info.isSymLink() || (info.exists() && !info.isFile())) {
+    return jsonError(QStringLiteral("export path is not a regular file"));
+  }
   QString error;
-  if (!exoff::atomicWrite(path, QByteArray::fromBase64(base64.toLatin1()), &error)) return jsonError(error);
+  if (!exoff::atomicWrite(path, bytes, &error)) return jsonError(error);
   return jsonOk({});
 }
 
